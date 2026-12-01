@@ -1,0 +1,96 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Componenta\Filesystem;
+
+use Componenta\Filesystem\Exception\InvalidPathException;
+
+/** A relative, portable storage address. Empty string denotes the root. */
+final class StoragePath implements \Stringable
+{
+    public readonly string $value;
+    public string $basename {
+        get {
+            $position = strrpos($this->value, '/');
+            return $position === false ? $this->value : substr($this->value, $position + 1);
+        }
+    }
+    public bool $isRoot { get => $this->value === ''; }
+    public int $depth { get => $this->isRoot ? 0 : substr_count($this->value, '/') + 1; }
+    public ?self $parent {
+        get {
+            if ($this->isRoot) return null;
+            $position = strrpos($this->value, '/');
+            return new self($position === false ? '' : substr($this->value, 0, $position));
+        }
+    }
+    public ?string $extension {
+        get {
+            $name = $this->basename;
+            $position = strrpos($name, '.');
+            return $position === false || $position === 0 || $position === strlen($name) - 1
+                ? null : substr($name, $position + 1);
+        }
+    }
+
+    public function __construct(string $value = '')
+    {
+        if (strlen($value) > 4096 || preg_match('//u', $value) !== 1) {
+            throw new InvalidPathException('Path must be valid UTF-8 and at most 4096 bytes.');
+        }
+        if ($value !== '') {
+            foreach (explode('/', $value) as $segment) self::validateSegment($segment);
+        }
+        $this->value = $value;
+    }
+
+    private static function validateSegment(string $segment): void
+    {
+        if ($segment === '' || $segment === '.' || $segment === '..'
+            || str_contains($segment, '/') || str_contains($segment, '\\')
+            || str_contains($segment, ':') || preg_match('/[\x00-\x1f\x7f]/', $segment) !== 0) {
+            throw new InvalidPathException('Invalid storage path segment.');
+        }
+    }
+
+    public function join(string ...$segments): self
+    {
+        $length = strlen($this->value);
+        foreach ($segments as $segment) {
+            $separator = $length === 0 ? 0 : 1;
+            if (strlen($segment) > 4096 - $length - $separator) {
+                throw new InvalidPathException('Path exceeds 4096 bytes.');
+            }
+            self::validateSegment($segment);
+            $length += strlen($segment) + $separator;
+        }
+        if ($segments === []) return $this;
+        return new self(($this->isRoot ? '' : $this->value . '/') . implode('/', $segments));
+    }
+
+    public function equals(self $other): bool { return $this->value === $other->value; }
+
+    /** Strict ancestor: a path is not its own ancestor. */
+    public function isAncestorOf(self $other): bool
+    {
+        return !$this->equals($other) && ($this->isRoot || str_starts_with($other->value, $this->value . '/'));
+    }
+
+    /** @return array{value: string} */
+    public function __serialize(): array
+    {
+        return ['value' => $this->value];
+    }
+
+    /** @param array<mixed> $data */
+    public function __unserialize(array $data): void
+    {
+        if (array_keys($data) !== ['value'] || !is_string($data['value'])) {
+            throw new InvalidPathException('Invalid serialized storage path.');
+        }
+        $this->__construct($data['value']);
+    }
+
+    public function __toString(): string { return $this->value; }
+}
