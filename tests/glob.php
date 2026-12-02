@@ -26,7 +26,7 @@ $cases = [
     [str_repeat('*a',1000).'b',str_repeat('a',1000),false],
     [str_repeat('x',4096),str_repeat('x',4096),true],
 ];
-$previous=setlocale(LC_CTYPE,0);
+$previous=setlocale(LC_CTYPE,'0');
 try {
     foreach (['C','C.UTF-8','en_US.UTF-8'] as $locale) {
         if (setlocale(LC_CTYPE,$locale)===false) continue;
