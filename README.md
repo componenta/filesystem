@@ -66,3 +66,12 @@ try {
 ```
 
 `createFile` allocates an empty file using conditional creation; `createDirectory` uses the optional `ExclusiveCreatableDirectoryInterface`. Both use cryptographically random names, bounded collision retries and explicit ownership. `close()` removes the file or recursively deletes the directory; `release()` leaves it in place. There is deliberately no destructor cleanup. The caller must exclusively control the temporary path and its ancestors until close/release. See [the temporary resource contract](docs/contract.md#temporary-resources).
+
+## Updating timestamps
+
+```php
+$file->setTimestamps($modifiedAt, $accessedAt);
+$directory->setTimestamps($modifiedAt, $accessedAt);
+```
+
+This optional capability is declared by `TimestampWritableEntryInterface`. Both dates are explicit, and the entry must already exist. Timestamp resolution depends on the adapter; this does not change contents or creation time, and does not provide an atomic content/metadata transfer. See [timestamp mutation semantics](docs/contract.md#timestamp-mutation).
