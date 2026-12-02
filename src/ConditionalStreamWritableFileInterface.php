@@ -8,6 +8,9 @@ use Psr\Http\Message\StreamInterface;
 
 interface ConditionalStreamWritableFileInterface extends WritableFileInterface
 {
-    /** Enforce the write-mode condition atomically, consume current position, never close input. */
+    /**
+     * Enforce the write-mode condition atomically, consume current position, never close input.
+     * Create rejects any supported occupied target with EntryAlreadyExistsException.
+     */
     public function writeStreamWithMode(StreamInterface $stream, WriteMode $mode, ?int $maxBytes = null): void;
 }

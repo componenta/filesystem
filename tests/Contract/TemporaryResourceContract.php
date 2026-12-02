@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Componenta\Filesystem\Tests\Contract;
 
-use Componenta\Filesystem\{ExclusiveCreatableDirectoryInterface, TemporaryResource, TemporaryResourceState as State, WritableFilesystemInterface};
+use Componenta\Filesystem\{ConditionalWritableFileInterface, ExclusiveCreatableDirectoryInterface, TemporaryResource, TemporaryResourceState as State, WritableFilesystemInterface, WriteMode};
 use Componenta\Filesystem\Exception\{EntryAlreadyExistsException, EntryNotFoundException, EntryTypeMismatchException, InvalidOperationException, TemporaryAllocationException};
 
 /** Shared tests; the caller provides an initially empty writable storage. */
@@ -22,7 +22,20 @@ final class TemporaryResourceContract
         $parent = $root->directory('work');
         $parent->createExclusive();
         $throws(EntryAlreadyExistsException::class, static fn() => $parent->createExclusive());
+        // File allocation must classify a directory at its target as a
+        // definitive collision, not confuse it with a wrong-kind parent.
+        $occupiedDirectory = $root->file('work');
+        if (!$occupiedDirectory instanceof ConditionalWritableFileInterface) {
+            throw new \LogicException('Missing conditional creation capability.');
+        }
+        $throws(EntryAlreadyExistsException::class, static fn() => $occupiedDirectory->writeWithMode('wrong', WriteMode::Create));
+        $same(true, $parent->exists(), 'Create collision preserves existing directory');
+        $wrongParent = $storage->file('occupied/child');
+        if (!$wrongParent instanceof ConditionalWritableFileInterface) {
+            throw new \LogicException('Missing conditional creation capability.');
+        }
         $root->file('occupied')->write('keep');
+        $throws(EntryTypeMismatchException::class, static fn() => $wrongParent->writeWithMode('', WriteMode::Create));
         $throws(EntryAlreadyExistsException::class, static fn() => $root->directory('occupied')->createExclusive());
         $same('keep', $root->file('occupied')->read(), 'File collision does not overwrite');
         $throws(EntryNotFoundException::class, static fn() => $storage->directory('absent/child')->createExclusive());
