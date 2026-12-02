@@ -35,6 +35,7 @@
         "analyse": "@php vendor/bin/phpstan analyse src --level=max --no-progress",
         "coverage": "@php tests/Tools/coverage.php .",
         "coverage:branches": "@php tests/Tools/coverage.php . --branches",
+        "coverage:branch-probe": "@php tests/Tools/branch-probe.php .",
         "mutate:targeted": "@php tests/Tools/mutation.php .",
         "mutate:automatic": "@php tests/Tools/mutation-auto.php .",
         "mutate:report": "@php tests/Tools/mutation-auto-report.php ."

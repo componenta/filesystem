@@ -69,3 +69,14 @@ jobs:
           path: .coverage/branches.json
           include-hidden-files: true
           if-no-files-found: warn
+
+      - name: Isolate opcode instrumentation failures
+        if: matrix.php == '8.4' && startsWith(github.ref, 'refs/heads/audit/branch-probe-')
+        run: composer coverage:branch-probe
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.php == '8.4' && startsWith(github.ref, 'refs/heads/audit/branch-probe-')
+        with:
+          name: isolated-branch-probe-8.4
+          path: .coverage/branch-probe.json
+          include-hidden-files: true
+          if-no-files-found: warn

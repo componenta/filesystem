@@ -10,8 +10,12 @@ declare(strict_types=1);
     if (!function_exists('xdebug_start_code_coverage')) {
         throw new RuntimeException('Xdebug coverage is required.');
     }
-    xdebug_set_filter(XDEBUG_FILTER_CODE_COVERAGE, XDEBUG_PATH_INCLUDE, [$root.'/src/']);
     $branchMode = getenv('COMPONENTA_COVERAGE_BRANCHES') === '1';
+    $scope = getenv('COMPONENTA_COVERAGE_FILTER');
+    if ($scope !== false && (!$branchMode || !str_starts_with($scope,$root.'/src/') || realpath($scope)!==$scope || !is_file($scope))) {
+        throw new RuntimeException('Invalid diagnostic coverage file.');
+    }
+    xdebug_set_filter(XDEBUG_FILTER_CODE_COVERAGE, XDEBUG_PATH_INCLUDE, [$scope===false?$root.'/src/':$scope]);
     xdebug_start_code_coverage(XDEBUG_CC_UNUSED | XDEBUG_CC_DEAD_CODE | ($branchMode ? XDEBUG_CC_BRANCH_CHECK : 0));
     if (!xdebug_code_coverage_started()) throw new RuntimeException('Xdebug coverage did not start.');
 
