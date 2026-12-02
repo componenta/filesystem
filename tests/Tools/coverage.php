@@ -34,7 +34,7 @@ try {
     // An empty path segment retains the compiled-in extension scan directory.
     // The ini setting and environment propagate to ordinary PHP CLI workers.
     $prepend=__DIR__.'/coverage-prepend.php';
-    $ini='auto_prepend_file="'.addcslashes($prepend,"\\\"")."\"\n";
+    $ini="opcache.enable_cli=0\n".'auto_prepend_file="'.addcslashes($prepend,"\\\"")."\"\n";
     if (file_put_contents($directory.'/99-componenta-coverage.ini',$ini)===false) throw new RuntimeException('Cannot create coverage ini.');
     $environment=getenv();
     $environment['PHP_INI_SCAN_DIR']=(getenv('PHP_INI_SCAN_DIR')===false?'':getenv('PHP_INI_SCAN_DIR')).PATH_SEPARATOR.$directory;

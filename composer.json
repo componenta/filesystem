@@ -31,8 +31,9 @@
             "@php tests/Tools/branch-coverage-report-test.php"
         ],
         "analyse": "@php vendor/bin/phpstan analyse src --level=max --no-progress",
-        "coverage": "@php tests/Tools/coverage.php . --branches",
-        "mutate:targeted": "@php tests/Tools/mutation.php ."
+        "coverage": "@php tests/Tools/coverage.php .",
+        "mutate:targeted": "@php tests/Tools/mutation.php .",
+        "coverage:branches": "@php tests/Tools/coverage.php . --branches"
     },
     "require-dev": {
         "phpstan/phpstan": "^2.1"
