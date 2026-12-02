@@ -39,3 +39,15 @@ FileTransfer::move($source, $newDestination);
 The destination must implement `ConditionalStreamWritableFileInterface`. Copy is create-only by default and transfers contents using a source-owned PSR-7 stream, without requiring the source size or buffering in the transfer helper. Parent directories must exist. Move is explicitly non-atomic: it copies with `Create`, closes the source stream, and only then requests deletion. The caller must prevent concurrent changes to both endpoints (including aliases) and ensure the destination provides sufficient durability. No deletion is attempted after a copy or source-stream cleanup failure. See the [transfer contract](docs/contract.md#portable-file-transfers).
 
 `FileMetadata` exposes size and optional UTC `createdAt`, `modifiedAt`, and `accessedAt` observations. Unavailable timestamps are `null`; metadata does not promise a stable snapshot or preservation across content-only transfers.
+
+## Portable directory transfers
+
+```php
+use Componenta\Filesystem\DirectoryTransfer;
+
+DirectoryTransfer::copy($sourceDirectory, $destinationDirectory, maxEntries: 10000, maxBytes: 512 * 1024 * 1024);
+```
+
+A destination implementing `TreeImportableDirectoryInterface` publishes a complete new tree without overwriting existing entries. Empty directories are included. `DirectoryTransfer::move` deletes the source only after successful import; it is not a cross-storage transaction. The caller must exclude concurrent source changes and overlapping storage namespaces. See [the directory transfer contract](docs/contract.md#portable-directory-transfers).
+
+`DirectoryMetadataProviderInterface` provides immutable `DirectoryMetadata` with optional UTC creation, modification and access timestamps. Directory size is not synthesized from native stat sizes.

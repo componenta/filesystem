@@ -77,5 +77,26 @@ fails(InvalidArgumentException::class, static fn() => $recursive->matching('a/*'
 $source->tree[''] = ['a/b']; fails(InvalidOperationException::class, static fn() => paths($it));
 $file = $dir->file('b'); $fi = $file->getIterator(); $before = $source->calls; $pending = $fi->getIterator(); same($before, $source->calls);
 same([0=>"a\n",1=>'b'], iterator_to_array($pending)); same(["a\n",'b'], iterator_to_array($file,false)); same(['ab'], iterator_to_array($fi->withMode(FileReadMode::Chunks),false)); same(FileReadMode::Lines,$fi->mode); same(65536,$fi->chunkSize); same(2,$fi->withChunkSize(2)->chunkSize); fails(InvalidArgumentException::class,static fn()=>$fi->withChunkSize(0)); fails(InvalidArgumentException::class,static fn()=>$fi->withMaxBytes(-1)); fails(InvalidArgumentException::class,static fn()=>$fi->withMaxLineBytes(0));
+// A portable plan includes the destination root and every logical descendant.
+$source->tree = ['' => ['a/', '0'], 'a' => ['a/c']];
+$plan = \Componenta\Filesystem\DirectoryTreePlan::build($dir, new StoragePath('target'), 4);
+same(['target','target/a','target/0','target/a/c'], array_map(static fn(array $item) => $item[0]->value, $plan));
+same([true,true,false,false],array_map(static fn(array $item) => $item[1] === true,$plan));
+fails(TraversalLimitExceededException::class,static fn()=>\Componenta\Filesystem\DirectoryTreePlan::build($dir,new StoragePath('target'),3));
+fails(InvalidOperationException::class,static fn()=>\Componenta\Filesystem\DirectoryTreePlan::build($dir,new StoragePath()));
+fails(InvalidArgumentException::class,static fn()=>\Componenta\Filesystem\DirectoryTreePlan::validateLimits(0,null));
+fails(InvalidArgumentException::class,static fn()=>\Componenta\Filesystem\DirectoryTreePlan::validateLimits(null,-1));
+$source->tree = ['' => ['a','a']];
+fails(InvalidOperationException::class,static fn()=>\Componenta\Filesystem\DirectoryTreePlan::build($dir,new StoragePath('target')));
+$source->tree = ['' => ['b/c']];
+fails(InvalidOperationException::class,static fn()=>\Componenta\Filesystem\DirectoryTreePlan::build($dir,new StoragePath('target')));
+$source->tree = ['' => ['a']];
+fails(InvalidPathException::class,static fn()=>\Componenta\Filesystem\DirectoryTreePlan::build($dir,new StoragePath(str_repeat('x',4095))));
+$source->tree = ['a' => ['a/0','a/empty/'], 'a/empty' => []];
+$plan = \Componenta\Filesystem\DirectoryTreePlan::build(new Dir($source,new StoragePath('a')),new StoragePath('b'),3);
+same(['b','b/0','b/empty'],array_map(static fn(array $item)=>$item[0]->value,$plan));
+$directoryMetadata = new \Componenta\Filesystem\DirectoryMetadata(new DateTimeImmutable('2026-01-02T03:04:05.123456+05:00'));
+same('2026-01-01 22:04:05.123456 UTC',$directoryMetadata->createdAt->format('Y-m-d H:i:s.u T'));
+same(null,$directoryMetadata->modifiedAt);same(null,$directoryMetadata->accessedAt);
 if ($checks < 60) throw new RuntimeException('Incomplete suite');
 printf("PASS core: %d checks\n", $checks);
