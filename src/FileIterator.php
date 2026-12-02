@@ -27,6 +27,9 @@ final readonly class FileIterator implements FileIteratorInterface
 
     public function getIterator(): \Traversable
     {
+        // The native iterable return type does not enforce its PHPDoc element
+        // type. Widen it at the runtime trust boundary for static analysis.
+        /** @var iterable<mixed> $source */
         $source = match ($this->mode) {
             FileReadMode::Lines => $this->source->readLines($this->maxLineBytes, $this->maxBytes),
             FileReadMode::Chunks => $this->source->readChunks($this->chunkSize, $this->maxBytes),
@@ -36,7 +39,9 @@ final readonly class FileIterator implements FileIteratorInterface
         $remaining = $this->maxBytes;
         $maximum = $this->mode === FileReadMode::Lines ? $this->maxLineBytes : $this->chunkSize;
         foreach ($source as $bytes) {
-            $bytes = self::validatePart($bytes);
+            if (!is_string($bytes) || $bytes === '') {
+                throw new InvalidOperationException('File source must yield nonempty binary strings.');
+            }
             $length = strlen($bytes);
             if ($length > $maximum) {
                 if ($this->mode === FileReadMode::Lines) {
@@ -53,11 +58,4 @@ final readonly class FileIterator implements FileIteratorInterface
         }
     }
 
-    private static function validatePart(mixed $bytes): string
-    {
-        if (!is_string($bytes) || $bytes === '') {
-            throw new InvalidOperationException('File source must yield nonempty binary strings.');
-        }
-        return $bytes;
-    }
 }
