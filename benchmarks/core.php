@@ -63,6 +63,48 @@ final readonly class PreviousFileIterator implements IteratorAggregate
     }
 }
 
+/** The exact admission-loop behavior before inlining, for paired measurements. */
+final readonly class HelperCheckedFileIterator implements IteratorAggregate
+{
+    public function __construct(
+        private FileReadSourceInterface $source,
+        private FileReadMode $mode,
+        private int $partSize,
+        private ?int $maxBytes,
+    ){}
+    public function getIterator():Traversable
+    {
+        $source=match($this->mode){
+            FileReadMode::Lines=>$this->source->readLines($this->partSize,$this->maxBytes),
+            FileReadMode::Chunks=>$this->source->readChunks($this->partSize,$this->maxBytes),
+        };
+        $remaining=$this->maxBytes;
+        $maximum=$this->partSize;
+        foreach($source as $bytes){
+            $bytes=self::validatePart($bytes);
+            $length=strlen($bytes);
+            if($length>$maximum){
+                if($this->mode===FileReadMode::Lines){
+                    throw new \Componenta\Filesystem\Exception\SizeLimitExceededException('File source exceeded the line byte limit.');
+                }
+                throw new \Componenta\Filesystem\Exception\InvalidOperationException('File source yielded an oversized chunk.');
+            }
+            if($remaining!==null){
+                if($length>$remaining)throw new \Componenta\Filesystem\Exception\SizeLimitExceededException('File source exceeded the total byte limit.');
+                $remaining-=$length;
+            }
+            yield $bytes;
+        }
+    }
+    private static function validatePart(mixed $bytes):string
+    {
+        if(!is_string($bytes)||$bytes===''){
+            throw new \Componenta\Filesystem\Exception\InvalidOperationException('File source must yield nonempty binary strings.');
+        }
+        return $bytes;
+    }
+}
+
 function collectStats(iterable $iterator):array
 {
     $count=0;$bytes=0;$keySum=0;
@@ -104,6 +146,7 @@ foreach([[FileReadMode::Lines,64,100000],[FileReadMode::Lines,1024,100000],
         $suffix=$mode->name.'.'.$size.'.'.($limit===null?'unlimited':'bounded');
         foreach([
             'previous'=>new PreviousFileIterator($source,$mode,$size,$limit),
+            'checkedHelper'=>new HelperCheckedFileIterator($source,$mode,$size,$limit),
             'current'=>new FileIterator($source,$mode,$size,$size,$limit),
         ] as $variant=>$iterator){
             $cases['iterator.'.$variant.'.'.$suffix]=[
