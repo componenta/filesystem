@@ -30,7 +30,8 @@
             "@php tests/Tools/coverage-report-test.php"
         ],
         "analyse": "@php vendor/bin/phpstan analyse src --level=max --no-progress",
-        "coverage": "@php tests/Tools/coverage.php ."
+        "coverage": "@php tests/Tools/coverage.php .",
+        "mutate:targeted": "@php tests/Tools/mutation.php ."
     },
     "require-dev": {
         "phpstan/phpstan": "^2.1"

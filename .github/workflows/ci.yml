@@ -34,3 +34,14 @@ jobs:
           path: .coverage/lines.json
           include-hidden-files: true
           if-no-files-found: error
+
+      - name: Run targeted mutation probes
+        if: matrix.php == '8.4'
+        run: composer mutate:targeted
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.php == '8.4'
+        with:
+          name: targeted-mutations-8.4
+          path: .coverage/mutations.json
+          include-hidden-files: true
+          if-no-files-found: warn

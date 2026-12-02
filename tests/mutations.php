@@ -1,0 +1,19 @@
+<?php
+
+declare(strict_types=1);
+
+// Selected behavioral faults in the core. One exact source replacement per run.
+return [
+    ['path-dotdot','src/StoragePath.php',"\$segment === '.' || \$segment === '..'","\$segment === '.'",'tests/run.php'],
+    ['path-length-boundary','src/StoragePath.php','strlen($value) > 4096','strlen($value) >= 4096','tests/run.php'],
+    ['ancestor-segment-boundary','src/StoragePath.php',"\$this->value . '/'));","\$this->value));",'tests/run.php'],
+    ['selection-intersection','src/DirectoryIterator.php','$copy->selection &= self::DIRECTORIES;','$copy->selection = self::DIRECTORIES;','tests/run.php'],
+    ['scan-budget-off-by-one','src/DirectoryIterator.php','$scanned >= $this->scanLimit','$scanned > $this->scanLimit','tests/run.php'],
+    ['pruning-disabled','src/DirectoryIterator.php','if (self::evaluate($pruner, $entry)) return false;','if (self::evaluate($pruner, $entry)) return true;','tests/run.php'],
+    ['duplicate-tree-entry','src/DirectoryTreePlan.php',' || array_key_exists($key, $seen)',' /* duplicate accepted */','tests/run.php'],
+    ['file-copy-overwrites','src/FileTransfer.php','WriteMode $mode = WriteMode::Create','WriteMode $mode = WriteMode::Upsert','tests/transfer.php'],
+    ['file-move-skips-deletion','src/FileTransfer.php','$source->delete();','/* deletion skipped */','tests/transfer.php'],
+    ['directory-move-skips-deletion','src/DirectoryTransfer.php','$source->deleteRecursively();','/* deletion skipped */','tests/transfer.php'],
+    ['temporary-retry-off-by-one','src/TemporaryResource.php','$i < 8','$i < 7','tests/temporary.php'],
+    ['temporary-repeat-delete','src/TemporaryResource.php','$this->lifecycle === TemporaryResourceState::Closed || $this->lifecycle === TemporaryResourceState::Released','$this->lifecycle === TemporaryResourceState::Released','tests/temporary.php'],
+];
