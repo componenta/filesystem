@@ -119,6 +119,10 @@ try {
         foreach ($graph['files'] as $path=>$metrics) {
             $count=$metrics['decisionEdges'];
             if ($count['total']>0) printf("BRANCH COVERAGE %s: %d/%d decision edges\n",$path,$count['covered'],$count['total']);
+            foreach ($metrics['uncovered'] as $edge) {
+                printf("BRANCH UNCOVERED %s:%d %s opcode=%d edge=%d successor=%d\n",
+                    $path,$edge['line'],$edge['function'],$edge['opcode'],$edge['edge'],$edge['successor']);
+            }
         }
         if(file_put_contents($output.'/branches.json',json_encode($graph,JSON_THROW_ON_ERROR|JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES)."\n")===false){
             throw new RuntimeException('Cannot save branch coverage report.');
