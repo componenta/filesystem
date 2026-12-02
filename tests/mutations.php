@@ -18,7 +18,7 @@ return [
     ['temporary-repeat-delete','src/TemporaryResource.php','$this->lifecycle === TemporaryResourceState::Closed || $this->lifecycle === TemporaryResourceState::Released','$this->lifecycle === TemporaryResourceState::Released','tests/temporary.php'],
     ['temporary-path-binding','src/TemporaryResource.php','if (!$entry->path->equals($path))','if (false)','tests/temporary.php'],
     ['read-cleanup-primary','src/Exception/ReadCleanupException.php','previous: $closeFailure','previous: $readFailure','tests/transfer.php'],
-    ['glob-single-code-point','src/BasenameGlob.php','$token === '?' || ','','tests/glob.php'],
+    ['glob-single-code-point','src/BasenameGlob.php',"\$token === '?' || ",'','tests/glob.php'],
     ['glob-negation','src/BasenameGlob.php','return !$negated;','return $negated;','tests/glob.php'],
     ['glob-star-retry','src/BasenameGlob.php','$i = ++$resume;','return false;','tests/glob.php'],
 ];
