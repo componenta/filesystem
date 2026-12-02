@@ -374,5 +374,89 @@ same('file',(new StoragePath('dir/file'))->basename);
 same(null,(new StoragePath('dir/file'))->extension);
 same(true,(new StoragePath('dir'))->isAncestorOf(new StoragePath('dir/file')));
 same(false,(new StoragePath('dir'))->isAncestorOf(new StoragePath('dir')));
+// Resource lifecycle and failure timing for an independent lazy source.
+// A callback or backend failure must unwind every suspended child cursor,
+// including the explicit DFS stack; no sibling may be read speculatively.
+$lifecycleSource=new class($source) implements DirectoryEntrySourceInterface {
+    public array $events=[];
+    public array $tree=[''=>['a/','b'],'a'=>['a/c/','a/f'],'a/c'=>['a/c/g']];
+    public ?string $failPath=null;
+    public ?Throwable $failure=null;
+    public function __construct(private readonly Source $handles){}
+    public function entries(StoragePath $path):iterable {
+        $key=$path->value;
+        $this->events[]=['open',$key];
+        try {
+            foreach($this->tree[$key]??[] as $child){
+                $this->events[]=['candidate',$child];
+                yield str_ends_with($child,'/')
+                    ? new Dir($this->handles,new StoragePath(substr($child,0,-1)))
+                    : new File($this->handles,new StoragePath($child));
+            }
+            if($this->failPath===$key&&$this->failure!==null)throw $this->failure;
+        }finally{$this->events[]=['close',$key];}
+    }
+};
+$tracked=(new DirectoryIterator($lifecycleSource,$root))->withMode(Mode::Recursive);
+$balance=static function()use($lifecycleSource):array {
+    $opened=[];$closed=[];
+    foreach($lifecycleSource->events as [$event,$key]){
+        if($event==='open')$opened[]=$key;
+        if($event==='close')$closed[]=$key;
+    }
+    sort($opened,SORT_STRING);sort($closed,SORT_STRING);
+    return [$opened,$closed];
+};
+foreach([Order::DepthFirst,Order::BreadthFirst] as $order){
+    $ordered=$tracked->withOrder($order);
+    $lifecycleSource->events=[];
+    $idle=$ordered->getIterator();unset($idle);same([],$lifecycleSource->events);
+    $cursor=$ordered->getIterator();$cursor->rewind();same('a',$cursor->current()->path->value);
+    same([['open',''],['candidate','a/']],$lifecycleSource->events);
+    unset($cursor);same([[''],['']],$balance());
+    $lifecycleSource->events=[];
+    $filterFailure=new RuntimeException('filter failure');
+    $failing=$ordered->filter(static function(FilesystemEntryInterface $entry)use($filterFailure):bool{
+        if($entry->path->value==='a/c/g')throw $filterFailure;
+        return true;
+    });
+    $actual=null;
+    try{paths($failing);}catch(Throwable $e){$actual=$e;}
+    same($filterFailure,$actual);same([['','a','a/c'],['','a','a/c']],$balance());
+    $lifecycleSource->events=[];
+    $pruneFailure=new RuntimeException('prune failure');
+    $failing=$ordered->prune(static function(DirectoryInterface $entry)use($pruneFailure):bool{
+        if($entry->path->value==='a/c')throw $pruneFailure;
+        return false;
+    });
+    $actual=null;
+    try{paths($failing);}catch(Throwable $e){$actual=$e;}
+    same($pruneFailure,$actual);same([['','a'],['','a']],$balance());
+    $lifecycleSource->events=[];
+    $lifecycleSource->failPath='a/c';$lifecycleSource->failure=new RuntimeException('late source failure');
+    $observed=[];$actual=null;
+    try{foreach($ordered as $entry)$observed[]=$entry->path->value;}catch(Throwable $e){$actual=$e;}
+    same($lifecycleSource->failure,$actual);
+    same($order===Order::DepthFirst?['a','a/c','a/c/g']:['a','b','a/c','a/f','a/c/g'],$observed);
+    same([['','a','a/c'],['','a','a/c']],$balance());
+    $lifecycleSource->failure=null;$lifecycleSource->failPath=null;
+    // Each cursor owns its independent result and scan state. Advancing one
+    // must not advance, close or consume the other.
+    $lifecycleSource->events=[];
+    $one=$ordered->withLimit(1)->getIterator();$two=$ordered->getIterator();
+    $one->rewind();$two->rewind();same('a',$one->current()->path->value);same('a',$two->current()->path->value);
+    $one->next();same(false,$one->valid());same('a',$two->current()->path->value);
+    $two->next();same($order===Order::DepthFirst?'a/c':'b',$two->current()->path->value);
+    unset($one,$two);
+    [$opened,$closed]=$balance();same($opened,$closed);
+    // Pruners may use a by-reference parameter but cannot replace the entry
+    // used to choose the next subtree.
+    $replaced=$ordered->prune(static function(DirectoryInterface &$entry)use($dir):bool{
+        $entry=$dir->directory('other');
+        return false;
+    });
+    same($order===Order::DepthFirst?['a','a/c','a/c/g','a/f','b']:['a','b','a/c','a/f','a/c/g'],paths($replaced));
+}
+
 if ($checks < 60) throw new RuntimeException('Incomplete suite');
 printf("PASS core: %d checks\n", $checks);
