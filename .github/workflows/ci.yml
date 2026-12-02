@@ -31,7 +31,9 @@ jobs:
         if: matrix.php == '8.4'
         with:
           name: line-coverage-8.4
-          path: .coverage/lines.json
+          path: |
+            .coverage/lines.json
+            .coverage/branches.json
           include-hidden-files: true
           if-no-files-found: error
 

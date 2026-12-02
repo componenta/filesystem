@@ -79,3 +79,5 @@ This optional capability is declared by `TimestampWritableEntryInterface`. Both 
 For reproducible executable-line coverage with Xdebug installed, run `composer coverage`; see [measurement details](docs/contract.md#coverage-measurement). This is separate from the ordinary assertion counts.
 
 A shared `ReadCleanupException` preserves the primary read failure and cleanup failure when an adapter cannot close an owned stream. Adapter-specific subclasses may retain further causes.
+
+Coverage also reports Xdebug opcode blocks and decision edges in `.coverage/branches.json`. See the contract for the distinction from source-level conditions or path coverage.

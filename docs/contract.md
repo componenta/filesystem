@@ -59,3 +59,7 @@ Shutdown shards are atomically renamed after complete JSON serialization; partia
 ## Adapter-owned read cleanup
 
 `Exception\ReadCleanupException` is the shared optional failure type for a failed cleanup of an adapter-owned read stream. Its `readFailure` retains any primary read/validation failure, and `getPrevious()` retains the cleanup failure. Adapters may specialize it to expose additional causes. It does not imply ownership of a stream successfully returned to the caller. A failed close must not be silently treated as success when the adapter owns cleanup.
+
+## Opcode branch coverage
+
+Coverage also enables XDEBUG_CC_BRANCH_CHECK. The graph report counts executed opcode blocks and observed outgoing edges from blocks with at least two successors, including short-circuit evaluation. This is Xdebug's bytecode graph, not source-level condition/MC/DC or complete path coverage. Inventory records establish the graph without contributing hits; test records union hits by file, function and opcode, rejecting incompatible graph shapes. Missing decision edges include function, opcode, source line and successor. Reports are `.coverage/lines.json` and `.coverage/branches.json`; line reports also retain per-suite hits for advisory test selection. The same limitations on killed and inline CLI workers apply. The schema follows the Xdebug code coverage documentation (https://xdebug.org/docs/code_coverage).
