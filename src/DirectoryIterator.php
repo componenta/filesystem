@@ -43,18 +43,18 @@ final class DirectoryIterator implements DirectoryIteratorInterface
     public function withLimit(?int $limit): self { self::validateLimit($limit); $copy = clone $this; $copy->resultLimit = $limit; return $copy; }
     /** @return self<T> */
     public function withScanLimit(?int $scanLimit): self { self::validateLimit($scanLimit); $copy = clone $this; $copy->candidateLimit = $scanLimit; return $copy; }
-    /** @return self<FileInterface> */
+    /** @return self<T&FileInterface> */
     public function files(): self
     {
-        /** @var self<FileInterface> $copy */
+        /** @var self<T&FileInterface> $copy */
         $copy = clone $this;
         $copy->selection &= self::FILES;
         return $copy;
     }
-    /** @return self<DirectoryInterface> */
+    /** @return self<T&DirectoryInterface> */
     public function directories(): self
     {
-        /** @var self<DirectoryInterface> $copy */
+        /** @var self<T&DirectoryInterface> $copy */
         $copy = clone $this;
         $copy->selection &= self::DIRECTORIES;
         return $copy;
@@ -159,6 +159,7 @@ final class DirectoryIterator implements DirectoryIteratorInterface
     /** @return \Generator<int, FilesystemEntryInterface> */
     private function breadthFirst(?int $maxDepth, int &$scanned): \Generator
     {
+        /** @var \SplQueue<array{StoragePath, int}> $pending */
         $pending = new \SplQueue();
         $pending->enqueue([$this->path, 1]);
         while (!$pending->isEmpty()) {

@@ -27,12 +27,12 @@ interface DirectoryIteratorInterface extends \IteratorAggregate
     public function withScanLimit(?int $scanLimit): DirectoryIteratorInterface;
     /**
      * Intersect the current selection.
-     * @return DirectoryIteratorInterface<FileInterface>
+     * @return DirectoryIteratorInterface<T&FileInterface>
      */
     public function files(): DirectoryIteratorInterface;
     /**
      * Intersect the current selection.
-     * @return DirectoryIteratorInterface<DirectoryInterface>
+     * @return DirectoryIteratorInterface<T&DirectoryInterface>
      */
     public function directories(): DirectoryIteratorInterface;
     /** @param callable(T): bool $predicate
