@@ -70,6 +70,17 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
 
+      - name: Isolate iterator instrumentation failures
+        if: matrix.php == '8.4' && startsWith(github.ref, 'refs/heads/audit/iterator-branch-')
+        run: composer coverage:iterator-probe
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.php == '8.4' && startsWith(github.ref, 'refs/heads/audit/iterator-branch-')
+        with:
+          name: isolated-iterator-probe-8.4
+          path: .coverage/iterator-branch-probe.json
+          include-hidden-files: true
+          if-no-files-found: warn
+
       - name: Isolate opcode instrumentation failures
         if: matrix.php == '8.4' && startsWith(github.ref, 'refs/heads/audit/branch-probe-')
         run: composer coverage:branch-probe
