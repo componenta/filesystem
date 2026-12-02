@@ -19,10 +19,10 @@ final readonly class BasenameGlob
         $tokens = [];
         // Without any closing bracket, every '[' is literal. In particular,
         // do not scan the remaining suffix again for each malformed opener.
-        $hasClosingBracket = str_contains($pattern, ']');
+        $mayContainClass = str_contains($pattern, ']') || str_contains($pattern, '[.') || str_contains($pattern, '[=');
         for ($i = 0, $count = count($chars); $i < $count; ++$i) {
             $char = $chars[$i];
-            if ($char === '[' && $hasClosingBracket) {
+            if ($char === '[' && $mayContainClass) {
                 $class = self::characterClass($chars, $i);
                 $tokens[] = $class ?? $char;
             } elseif ($char !== '*' || ($tokens[count($tokens) - 1] ?? null) !== '*') {

@@ -117,7 +117,7 @@ try {
         BasenameGlob::compile('*')->matches("\xff");
         throw new RuntimeException('Invalid UTF-8 basename was accepted.');
     } catch (\Componenta\Filesystem\Exception\InvalidOperationException) {}
-    foreach (["\xff",'[z-a]','[[:unknown:]]','[[.a.]]','[[=a=]]'] as $invalid) {
+    foreach (["\xff",'[z-a]','[[:unknown:]]','[[.a.]]','[[=a=]]','[[.a.','[[=a='] as $invalid) {
         try {
             BasenameGlob::compile($invalid);
         } catch (InvalidArgumentException) { continue; }
