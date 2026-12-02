@@ -39,8 +39,15 @@ final class StoragePath implements \Stringable
         if (strlen($value) > 4096 || preg_match('//u', $value) !== 1) {
             throw new InvalidPathException('Path must be valid UTF-8 and at most 4096 bytes.');
         }
-        if ($value !== '') {
-            foreach (explode('/', $value) as $segment) self::validateSegment($segment);
+        // Validate the complete relative path in native string operations
+        // instead of allocating an array and invoking a PHP validator for
+        // every existing segment. UTF-8 and length were checked above.
+        if ($value !== '' && (
+            str_starts_with($value, '/') || str_ends_with($value, '/')
+            || str_contains($value, '//')
+            || preg_match('~(?:\A|/)\.{1,2}(?:/|\z)|[\\\\:\x00-\x1f\x7f]~', $value) !== 0
+        )) {
+            throw new InvalidPathException('Invalid storage path segment.');
         }
         $this->value = $value;
     }

@@ -72,6 +72,41 @@ $p = $root->join('one', 'файл.txt'); same('one/файл.txt', $p->value); sa
 same(true, unserialize(serialize($p))->equals($p));
 foreach (['/a', 'a/', 'a//b', '../x', 'a/../b', './a', 'a\\b', 'C:x', 'php://temp', "a\0b", "a\x7fb", "\xff", str_repeat('x', 4097)] as $bad) fails(InvalidPathException::class, static fn() => new StoragePath($bad));
 foreach (['', '.', '..', 'a/b', '\\x', 'x:y', "\0", "\xff"] as $bad) fails(InvalidPathException::class, static fn() => $p->join($bad));
+// Compare whole-path validation against the original segment-by-segment
+// grammar, independently of the new regular expression. Include raw bytes,
+// Unicode, punctuation, exact limits and multi-segment boundary cases.
+$oldPathAccepts=static function(string $value):bool {
+    if(strlen($value)>4096||preg_match('//u',$value)!==1)return false;
+    if($value==='')return true;
+    foreach(explode('/',$value) as $segment){
+        if($segment===''||$segment==='.'||$segment==='..'
+            ||str_contains($segment,'/')||str_contains($segment,'\\')
+            ||str_contains($segment,':')||preg_match('/[\x00-\x1f\x7f]/',$segment)!==0)return false;
+    }
+    return true;
+};
+$pathCases=['','/','a/','/a','a//b','a/.','a/..','./a','../a','a/./b','a/../b',
+    '.a','a.','..a','a..','...','a/.../b','a/b.','a/.b','a/b..','a/b\\c','a/b:c',
+    '0','0/0','é/😀','é/😀',str_repeat('x',4096),str_repeat('x',4097),
+    str_repeat('d/',2047).'xx',str_repeat('d/',2048).'x',"\xff","a\0b","a/\x7f"];
+foreach(range(0,255) as $byte)$pathCases[]='p/'.chr($byte).'/q';
+mt_srand(74219);
+$atoms=['a','b','0','.','..','...','/','//','\\',':',"\0","\x1f","\x7f",'é','😀',"\xff",' '];
+// Repeated oracle checks add no distinct source decision cases under
+// Xdebug path tracking. Keep the explicit boundaries and a smaller sample
+// there; ordinary and mutation runs retain all 3,000 generated cases.
+$pathSamples=getenv('COMPONENTA_COVERAGE_BRANCHES')==='1'?128:3000;
+for($i=0;$i<$pathSamples;++$i){
+    $value='';
+    for($j=mt_rand(0,16);$j>0;--$j)$value.=$atoms[mt_rand(0,count($atoms)-1)];
+    $pathCases[]=$value;
+}
+foreach($pathCases as $value){
+    $accepted=true;
+    try{$validated=new StoragePath($value);same($value,$validated->value);}
+    catch(InvalidPathException){$accepted=false;}
+    same($oldPathAccepts($value),$accepted);
+}
 same(4096, strlen((new StoragePath(str_repeat('x',4094)))->join('y')->value));
 fails(InvalidPathException::class, static fn() => (new StoragePath(str_repeat('x',4095)))->join('y'));
 $class = StoragePath::class;

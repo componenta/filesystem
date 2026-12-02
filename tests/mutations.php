@@ -33,4 +33,7 @@ return [
     ['file-source-total-limit','src/FileIterator.php','$length > $remaining','$length > $remaining + 1','tests/run.php'],
     ['file-source-budget-charge','src/FileIterator.php','$remaining -= $length;','/* aggregate bytes not charged */','tests/run.php'],
     ['file-source-mode-limit','src/FileIterator.php','$this->mode === FileReadMode::Lines ? $this->maxLineBytes : $this->chunkSize','$this->mode === FileReadMode::Lines ? $this->chunkSize : $this->maxLineBytes','tests/run.php'],
+    ['path-constructor-leading-slash','src/StoragePath.php',"str_starts_with(\$value, '/') || ",'','tests/run.php'],
+    ['path-constructor-trailing-slash','src/StoragePath.php'," || str_ends_with(\$value, '/')",'','tests/run.php'],
+    ['path-constructor-empty-component','src/StoragePath.php',"|| str_contains(\$value, '//')",'','tests/run.php'],
 ];
