@@ -80,3 +80,32 @@ jobs:
           path: .coverage/branch-probe.json
           include-hidden-files: true
           if-no-files-found: warn
+
+  branch-preview:
+    if: startsWith(github.ref, 'refs/heads/audit/branch-preview-')
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.4', '8.5']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          tools: composer:v2
+          extensions: xdebug-3.6.0alpha1
+      - name: Confirm exact experimental instrumentation version
+        run: |
+          php --ri xdebug
+          php -r 'if (phpversion("xdebug") !== "3.6.0alpha1") { throw new RuntimeException("Unexpected Xdebug version"); }'
+      - run: composer install --prefer-dist --no-interaction --no-progress --no-plugins --no-scripts
+      - run: composer test
+      - run: composer coverage:branches
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-branch-coverage-${{ matrix.php }}
+          path: .coverage/branches.json
+          include-hidden-files: true
+          if-no-files-found: warn

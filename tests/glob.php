@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 use Componenta\Filesystem\BasenameGlob;
 
+error_reporting(E_ALL);
+set_error_handler(static function (int $severity,string $message,string $file,int $line): bool {
+    if (!(error_reporting()&$severity)) return false;
+    throw new ErrorException($message,0,$severity,$file,$line);
+});
 require dirname(__DIR__).'/vendor/autoload.php';
 
 function checkGlob(string $pattern, string $name, bool $expected): void
