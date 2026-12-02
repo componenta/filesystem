@@ -107,6 +107,35 @@ foreach($pathCases as $value){
     catch(InvalidPathException){$accepted=false;}
     same($oldPathAccepts($value),$accepted);
 }
+// Compare joined paths to the previous two-stage grammar, including the
+// segment-local restrictions that full-path validation cannot recover.
+$joinCases=[[],[''],['a/b'],['.'],['..'],['a',''],['a','b/c'],['é','😀'],['...','0'],
+    ["\xff"],["\0"],['a\\b'],['x:y'],[str_repeat('x',4096)],[str_repeat('x',4097)],['x',str_repeat('y',4094)]];
+for($i=0;$i<($pathSamples===128?64:1000);++$i){
+    $segments=[];
+    for($j=mt_rand(0,5);$j>0;--$j)$segments[]=$pathCases[mt_rand(0,count($pathCases)-1)];
+    $joinCases[]=$segments;
+}
+foreach(['','base','é/0'] as $base){
+    $parent=new StoragePath($base);
+    same($parent,$parent->join());
+    foreach($joinCases as $segments){
+        $expected=$segments===[]?$base:($base===''?'':$base.'/').implode('/',$segments);
+        $accept=$oldPathAccepts($expected);
+        foreach($segments as $segment){
+            if($segment===''||str_contains($segment,'/')||!$oldPathAccepts($segment)){
+                $accept=false;break;
+            }
+        }
+        try{
+            $result=$parent->join(...$segments);
+            if(!$accept)throw new RuntimeException('Invalid segments accepted: '.bin2hex($expected));
+            same($expected,$result->value);
+        }catch(InvalidPathException){
+            same(false,$accept);
+        }
+    }
+}
 same(4096, strlen((new StoragePath(str_repeat('x',4094)))->join('y')->value));
 fails(InvalidPathException::class, static fn() => (new StoragePath(str_repeat('x',4095)))->join('y'));
 $class = StoragePath::class;

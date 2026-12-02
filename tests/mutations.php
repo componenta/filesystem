@@ -38,4 +38,6 @@ return [
     ['path-constructor-leading-slash','src/StoragePath.php',"str_starts_with(\$value, '/') || ",'','tests/run.php'],
     ['path-constructor-trailing-slash','src/StoragePath.php'," || str_ends_with(\$value, '/')",'','tests/run.php'],
     ['path-constructor-empty-component','src/StoragePath.php',"|| str_contains(\$value, '//')",'','tests/run.php'],
+    ['join-reject-empty-segment','src/StoragePath.php',"\$segment === '' || ",'','tests/run.php'],
+    ['join-reject-nested-segment','src/StoragePath.php'," || str_contains(\$segment, '/')",'','tests/run.php'],
 ];

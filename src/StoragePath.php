@@ -52,15 +52,6 @@ final class StoragePath implements \Stringable
         $this->value = $value;
     }
 
-    private static function validateSegment(string $segment): void
-    {
-        if ($segment === '' || $segment === '.' || $segment === '..'
-            || str_contains($segment, '/') || str_contains($segment, '\\')
-            || str_contains($segment, ':') || preg_match('/[\x00-\x1f\x7f]/', $segment) !== 0) {
-            throw new InvalidPathException('Invalid storage path segment.');
-        }
-    }
-
     public function join(string ...$segments): self
     {
         $length = strlen($this->value);
@@ -69,7 +60,13 @@ final class StoragePath implements \Stringable
             if (strlen($segment) > 4096 - $length - $separator) {
                 throw new InvalidPathException('Path exceeds 4096 bytes.');
             }
-            self::validateSegment($segment);
+            // The constructor validates all other grammar rules on the final
+            // path. These two segment-local rules cannot be inferred there:
+            // a supplied slash can create extra segments, and joining an
+            // empty segment to the root would otherwise return the root.
+            if ($segment === '' || str_contains($segment, '/')) {
+                throw new InvalidPathException('Invalid storage path segment.');
+            }
             $length += strlen($segment) + $separator;
         }
         if ($segments === []) return $this;

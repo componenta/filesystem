@@ -21,6 +21,18 @@ final class PreviousStoragePath
         }
         $this->value=$value;
     }
+    public function join(string ...$segments):self
+    {
+        $length=strlen($this->value);
+        foreach($segments as $segment){
+            $separator=$length===0?0:1;
+            if(strlen($segment)>4096-$length-$separator)throw new InvalidPathException('Path exceeds 4096 bytes.');
+            self::validateSegment($segment);
+            $length+=strlen($segment)+$separator;
+        }
+        if($segments===[])return $this;
+        return new self(($this->value===''?'':$this->value.'/').implode('/',$segments));
+    }
     private static function validateSegment(string $segment):void
     {
         if($segment===''||$segment==='.'||$segment==='..'
@@ -135,6 +147,23 @@ foreach([1,16,80,512] as $depth){
                 return $bytes;
             };
         $cases["path.$variant.depth$depth"]=['operations'=>count($values)*$rounds,'expected'=>$expected,'run'=>$run];
+    }
+}
+foreach([1,16,80,512] as $depth){
+    $base=$depth===1?'':rtrim(str_repeat('d/',$depth-1),'/');
+    $values=[];for($i=0;$i<128;++$i)$values[]='é-'.$i;
+    $rounds=100;
+    $prefix=$base===''?'':$base.'/';
+    $expected=$rounds*array_sum(array_map(static fn(string $name):int=>strlen($prefix.$name),$values));
+    foreach(['previous'=>new PreviousStoragePath($base),'current'=>new StoragePath($base)] as $variant=>$parent){
+        $cases["join.$variant.depth$depth"]=[
+            'operations'=>count($values)*$rounds,'expected'=>$expected,
+            'run'=>static function()use($parent,$values,$rounds):int{
+                $bytes=0;
+                for($i=0;$i<$rounds;++$i)foreach($values as $value)$bytes+=strlen($parent->join($value)->value);
+                return $bytes;
+            },
+        ];
     }
 }
 foreach([[FileReadMode::Lines,64,100000],[FileReadMode::Lines,1024,100000],
