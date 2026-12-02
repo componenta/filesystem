@@ -39,7 +39,8 @@
         "coverage:iterator-probe": "@php tests/Tools/iterator-branch-probe.php .",
         "mutate:targeted": "@php tests/Tools/mutation.php .",
         "mutate:automatic": "@php tests/Tools/mutation-auto.php .",
-        "mutate:report": "@php tests/Tools/mutation-auto-report.php ."
+        "mutate:report": "@php tests/Tools/mutation-auto-report.php .",
+        "benchmark:core": "@php benchmarks/core.php"
     },
     "require-dev": {
         "phpstan/phpstan": "^2.1"
