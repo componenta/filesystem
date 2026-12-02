@@ -45,3 +45,16 @@ jobs:
           path: .coverage/mutations.json
           include-hidden-files: true
           if-no-files-found: warn
+
+      - name: Audit automatic operator mutations
+        if: matrix.php == '8.4' && startsWith(github.ref, 'refs/heads/audit/automatic-mutations-')
+        run: |
+          printf '%s\n' 0/4 1/4 2/4 3/4 | xargs -P 4 -I '{}' php tests/Tools/mutation-auto.php . '{}'
+          php tests/Tools/mutation-auto-report.php . 4
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.php == '8.4' && startsWith(github.ref, 'refs/heads/audit/automatic-mutations-')
+        with:
+          name: automatic-mutations-8.4
+          path: .coverage/automatic-mutations.json
+          include-hidden-files: true
+          if-no-files-found: warn

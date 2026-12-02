@@ -61,8 +61,18 @@ try {
     $inventories=$runScript($inventoryScript,'inventory');
     if (count($inventories)!==1) throw new RuntimeException('Expected exactly one inventory.');
     $observations=[];
+    $suiteHits=[];
     foreach ($commands as $index=>$script) {
-        foreach ($runScript($script,'suite-'.$index) as $record) $observations[]=$record;
+        $suite=substr($script,strlen($root)+1);
+        $suiteHits[$suite]=[];
+        foreach ($runScript($script,'suite-'.$index) as $record) {
+            $observations[]=$record;
+            foreach ($record as $file=>$lines) {
+                foreach ($lines as $line=>$status) {
+                    if ($status===1) $suiteHits[$suite][$file][$line]=true;
+                }
+            }
+        }
     }
     $files=[];
     foreach(new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root.'/src',FilesystemIterator::SKIP_DOTS)) as $file) {
@@ -73,6 +83,7 @@ try {
     $report['processes']=count($observations);
     $report['php']=PHP_VERSION;
     $report['xdebug']=phpversion('xdebug');
+    $report['suiteHits']=$suiteHits;
     $percent=100*$report['covered']/$report['executable'];
     printf("COVERAGE total: %d/%d executable lines (%.2f%%), %d successful-shutdown process records\n",$report['covered'],$report['executable'],$percent,$report['processes']);
     foreach($report['files'] as $path=>$metrics) {

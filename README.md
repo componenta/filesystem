@@ -79,3 +79,5 @@ This optional capability is declared by `TimestampWritableEntryInterface`. Both 
 For reproducible executable-line coverage with Xdebug installed, run `composer coverage`; see [measurement details](docs/contract.md#coverage-measurement). This is separate from the ordinary assertion counts.
 
 A shared `ReadCleanupException` preserves the primary read failure and cleanup failure when an adapter cannot close an owned stream. Adapter-specific subclasses may retain further causes.
+
+Automatic operator mutation audit: run `composer mutate:automatic` followed by `composer mutate:report` with the installed development dependencies. The automatic audit covers all occurrences of its declared operators; the report separates survived, invalid and inconclusive mutations. See [the audit contract](docs/contract.md#automatic-operator-mutation-audit). It is not a general MSI.
