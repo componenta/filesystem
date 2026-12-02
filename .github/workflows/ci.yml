@@ -60,6 +60,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Measure opcode branch coverage
+        timeout-minutes: 10
         if: matrix.php == '8.4' && startsWith(github.ref, 'refs/heads/audit/branch-coverage-')
         run: composer coverage:branches
       - uses: actions/upload-artifact@v4

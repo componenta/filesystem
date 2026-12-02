@@ -25,8 +25,15 @@ function fails(string $type, callable $call): void {
     }
     throw new RuntimeException('Expected '.$type);
 }
+/** Collect identical values in both modes; avoid an Xdebug-only C-level aggregate crash. */
+function collectValues(iterable $entries): array {
+    if (getenv('COMPONENTA_COVERAGE_BRANCHES') !== '1') return iterator_to_array($entries, false);
+    $values = [];
+    foreach ($entries as $value) $values[] = $value;
+    return $values;
+}
 function paths(iterable $entries): array {
-    return array_map(static fn(FilesystemEntryInterface $e) => $e->path->value, iterator_to_array($entries, false));
+    return array_map(static fn(FilesystemEntryInterface $e) => $e->path->value, collectValues($entries));
 }
 final class Source implements DirectoryEntrySourceInterface, FileReadSourceInterface {
     public int $calls = 0;
@@ -86,7 +93,7 @@ same([], paths($recursive->withLimit(0))); same(['a/c'], paths($recursive->files
 fails(InvalidArgumentException::class, static fn() => $recursive->matching('a/*')); fails(InvalidArgumentException::class, static fn() => $recursive->withMaxDepth(-1));
 $source->tree[''] = ['a/b']; fails(InvalidOperationException::class, static fn() => paths($it));
 $file = $dir->file('b'); $fi = $file->getIterator(); $before = $source->calls; $pending = $fi->getIterator(); same($before, $source->calls);
-same([0=>"a\n",1=>'b'], iterator_to_array($pending)); same(["a\n",'b'], iterator_to_array($file,false)); same(['ab'], iterator_to_array($fi->withMode(FileReadMode::Chunks),false)); same(FileReadMode::Lines,$fi->mode); same(65536,$fi->chunkSize); same(2,$fi->withChunkSize(2)->chunkSize); fails(InvalidArgumentException::class,static fn()=>$fi->withChunkSize(0)); fails(InvalidArgumentException::class,static fn()=>$fi->withMaxBytes(-1)); fails(InvalidArgumentException::class,static fn()=>$fi->withMaxLineBytes(0));
+same([0=>"a\n",1=>'b'], iterator_to_array($pending)); same(["a\n",'b'], collectValues($file)); same(['ab'], collectValues($fi->withMode(FileReadMode::Chunks))); same(FileReadMode::Lines,$fi->mode); same(65536,$fi->chunkSize); same(2,$fi->withChunkSize(2)->chunkSize); fails(InvalidArgumentException::class,static fn()=>$fi->withChunkSize(0)); fails(InvalidArgumentException::class,static fn()=>$fi->withMaxBytes(-1)); fails(InvalidArgumentException::class,static fn()=>$fi->withMaxLineBytes(0));
 // A portable plan includes the destination root and every logical descendant.
 $source->tree = ['' => ['a/', '0'], 'a' => ['a/c']];
 $plan = \Componenta\Filesystem\DirectoryTreePlan::build($dir, new StoragePath('target'), 4);
