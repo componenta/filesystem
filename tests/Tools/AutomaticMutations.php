@@ -60,6 +60,31 @@ final class AutomaticMutations
         return $result;
     }
 
+    /** Bind all shards to the same source, tests, installed dependency metadata and PHP version. */
+    public static function fingerprint(string $root,array $inventory): string
+    {
+        $hash=hash_init('sha256');
+        hash_update($hash,PHP_VERSION."\0".json_encode($inventory,JSON_THROW_ON_ERROR)."\0");
+        $files=[];
+        foreach(['src','tests'] as $directory){
+            foreach(new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root.'/'.$directory,\FilesystemIterator::SKIP_DOTS))as $file){
+                if($file->isLink())throw new \RuntimeException('Source/test symlinks are not supported.');
+                if($file->isFile())$files[substr($file->getPathname(),strlen($root)+1)]=$file->getPathname();
+            }
+        }
+        foreach(['composer.json','composer.lock','vendor/composer/installed.json'] as $relative){
+            if(is_file($root.'/'.$relative))$files[$relative]=$root.'/'.$relative;
+        }
+        foreach(['AutomaticMutations.php','mutation-auto.php','mutation-auto-report.php']as $tool)$files['@tool/'.$tool]=__DIR__.'/'.$tool;
+        ksort($files,SORT_STRING);
+        foreach($files as $relative=>$path){
+            $digest=hash_file('sha256',$path);
+            if($digest===false)throw new \RuntimeException('Cannot fingerprint audit inputs.');
+            hash_update($hash,$relative."\0".$digest."\n");
+        }
+        return hash_final($hash);
+    }
+
     public static function apply(string $source,array $mutation): string
     {
         if(substr($source,$mutation['offset'],strlen($mutation['before']))!==$mutation['before']){

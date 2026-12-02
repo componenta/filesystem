@@ -13,7 +13,7 @@ if(preg_match('~\A([0-9]+)/([1-9][0-9]*)\z~D',$shard,$m)!==1||(int)$m[1]>=(int)$
 [$index,$count]=[(int)$m[1],(int)$m[2]];
 $inventory=AutomaticMutations::inventory($root);
 if($inventory===[])throw new RuntimeException('No supported source operators found.');
-$inventoryHash=hash('sha256',json_encode($inventory,JSON_THROW_ON_ERROR));
+$inventoryHash=AutomaticMutations::fingerprint($root,$inventory);
 $mutants=array_values(array_filter($inventory,static fn(array $m,int $i):bool=>$i%$count===$index,ARRAY_FILTER_USE_BOTH));
 
 $composer=json_decode(file_get_contents($root.'/composer.json'),true,512,JSON_THROW_ON_ERROR);
@@ -34,9 +34,11 @@ if(is_file($root.'/.coverage/lines.json')){
 
 $work=sys_get_temp_dir().'/componenta-auto-mutations-'.bin2hex(random_bytes(12));
 if(!mkdir($work,0700))throw new RuntimeException('Cannot create private workspace.');
+if(!mkdir($work.'/tmp',0700)){rmdir($work);throw new RuntimeException('Cannot isolate test temporary files.');}
 $env=getenv();
 foreach(['COMPONENTA_TEST_AUTOLOAD','COMPONENTA_TEST_FIXTURE','COMPONENTA_TEST_STREAM_FACTORY','COMPONENTA_COVERAGE_ROOT','COMPONENTA_COVERAGE_DIRECTORY','COMPONENTA_COVERAGE_RUN','COMPONENTA_COVERAGE_BRANCHES'] as $name)unset($env[$name]);
 $env['XDEBUG_MODE']='off';
+$env['TMPDIR']=$work.'/tmp';
 $run=static function(array $command,string $cwd)use($env,$work):array {
     $log=$work.'/process.log';
     $process=proc_open($command,[['file','/dev/null','r'],['file',$log,'w'],['redirect',1]],$pipes,$cwd,$env);

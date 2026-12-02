@@ -58,6 +58,12 @@ namespace {
         public function write(string $content): void { throw new LogicException('Must use Create mode'); }
         public function writeStream(StreamInterface $stream, ?int $maxBytes = null): void { throw new LogicException('Not used'); }
     }
+    final class TempConditionalOnlyFile extends TempPlainFile implements ConditionalWritableFileInterface {
+        public function writeWithMode(string $content,WriteMode $mode):void {throw new LogicException('Must reject before creation');}
+    }
+    final class TempDeleteOnlyFile extends TempPlainFile implements DeletableFileInterface {
+        public function delete():void {throw new LogicException('Must reject before deletion');}
+    }
     final class TempProbeFile extends TempPlainFile implements ConditionalWritableFileInterface, DeletableFileInterface {
         public function writeWithMode(string $content, WriteMode $mode): void {
             if ($mode !== WriteMode::Create) throw new LogicException('Expected Create');
@@ -75,6 +81,14 @@ namespace {
         public function getIterator(): DirectoryIteratorInterface { throw new LogicException('Not used'); }
         public function file(string $name): WritableFileInterface { return $this->fileOverride ?? new TempProbeFile($this->store,$this->path->join($name)); }
         public function directory(string $name): WritableDirectoryInterface { return $this->directoryOverride ?? new TempProbeDirectory($this->store,$this->path->join($name)); }
+    }
+    final class TempExclusiveOnlyDirectory extends TempPlainDirectory implements ExclusiveCreatableDirectoryInterface {
+        public function create(bool $recursive=false):void{throw new LogicException('Must reject before creation');}
+        public function createExclusive():void{throw new LogicException('Must reject before creation');}
+    }
+    final class TempRecursiveOnlyDirectory extends TempPlainDirectory implements RecursiveDeletableDirectoryInterface {
+        public function delete():void{throw new LogicException('Must reject before deletion');}
+        public function deleteRecursively():void{throw new LogicException('Must reject before deletion');}
     }
     final class TempProbeDirectory extends TempPlainDirectory implements ExclusiveCreatableDirectoryInterface, RecursiveDeletableDirectoryInterface {
         public function create(bool $recursive = false): void { throw new LogicException('Must exclusively create'); }
@@ -119,6 +133,17 @@ namespace {
     fails(InvalidOperationException::class,static fn()=>TemporaryResource::createFile($parent));
     $parent->directoryOverride = new TempPlainDirectory($store,new StoragePath('work/non-exclusive'));
     fails(InvalidOperationException::class,static fn()=>TemporaryResource::createDirectory($parent));
+    // Each required capability is tested independently, with a matching
+    // resolved address so the later path-binding guard cannot mask a failure.
+    $candidate=new StoragePath($nextPath);
+    foreach([new TempConditionalOnlyFile($store,$candidate),new TempDeleteOnlyFile($store,$candidate)] as $incomplete){
+        $temporaryRandom=[$next];$parent->fileOverride=$incomplete;
+        fails(InvalidOperationException::class,static fn()=>TemporaryResource::createFile($parent));
+    }
+    foreach([new TempExclusiveOnlyDirectory($store,$candidate),new TempRecursiveOnlyDirectory($store,$candidate)] as $incomplete){
+        $temporaryRandom=[$next];$parent->directoryOverride=$incomplete;
+        fails(InvalidOperationException::class,static fn()=>TemporaryResource::createDirectory($parent));
+    }
     // A capable but misbound handle must not create or delete an unrelated address.
     $parent->fileOverride = new TempProbeFile($store,new StoragePath('elsewhere/file'));
     $parent->directoryOverride = new TempProbeDirectory($store,new StoragePath('elsewhere/directory'));

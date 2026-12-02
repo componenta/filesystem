@@ -70,6 +70,10 @@ foreach ([$metadata->createdAt,$metadata->modifiedAt,$metadata->accessedAt] as $
 $source = new ProbeFile(); $target = new ProbeFile();
 fails(InvalidArgumentException::class,static fn()=>FileTransfer::copy($source,$target,-1));
 fails(InvalidOperationException::class,static fn()=>FileTransfer::move($source,$source)); same(0,$source->opens); same(0,$source->deletes);
+$zeroSource=new ProbeFile();$zeroTarget=new ProbeFile();
+FileTransfer::copy($zeroSource,$zeroTarget,0);
+same([[$zeroSource->stream,WriteMode::Create,0]],$zeroTarget->writes);
+same(1,$zeroSource->stream->closes);
 FileTransfer::copy($source,$target,17); same([[$source->stream,WriteMode::Create,17]],$target->writes); same(1,$source->opens); same(1,$source->stream->closes); same(0,$source->deletes);
 foreach ([WriteMode::Replace,WriteMode::Upsert] as $mode) { $s=new ProbeFile();$d=new ProbeFile();FileTransfer::copy($s,$d,mode:$mode);same([[$s->stream,$mode,null]],$d->writes);same(1,$s->stream->closes); }
 $s=new ProbeFile();$d=new ProbeFile();FileTransfer::move($s,$d);same([[$s->stream,WriteMode::Create,null]],$d->writes);same(1,$s->deletes);same(1,$s->stream->closes);

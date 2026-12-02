@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Componenta\Filesystem\{DirectoryEntrySourceInterface, DirectoryInterface, DirectoryIterator, DirectoryTraversalMode as Mode, DirectoryTraversalOrder as Order, FileInterface, FileIterator, FileReadMode, FileReadSourceInterface, FilesystemEntryInterface, StoragePath};
+use Componenta\Filesystem\{DirectoryEntrySourceInterface, DirectoryInterface, DirectoryIterator, DirectoryIteratorInterface, DirectoryTraversalMode as Mode, DirectoryTraversalOrder as Order, FileInterface, FileIterator, FileReadMode, FileReadSourceInterface, FilesystemEntryInterface, StoragePath};
 use Componenta\Filesystem\Exception\{InvalidOperationException, InvalidPathException, TraversalLimitExceededException};
 use Psr\Http\Message\StreamInterface;
 
@@ -19,7 +19,10 @@ function same(mixed $expected, mixed $actual): void {
 }
 function fails(string $type, callable $call): void {
     ++$GLOBALS['checks'];
-    try { $call(); } catch (Throwable $e) { if ($e instanceof $type) return; throw $e; }
+    try { $call(); } catch (Throwable $e) {
+        if ($e instanceof $type) return;
+        throw new RuntimeException('Expected '.$type.', got '.$e::class, previous:$e);
+    }
     throw new RuntimeException('Expected '.$type);
 }
 function paths(iterable $entries): array {
@@ -108,5 +111,74 @@ same(null,(new StoragePath('file.'))->extension);
 same('gz',(new StoragePath('file.tar.gz'))->extension);
 same($p,$p->join());
 same(false,(new StoragePath('one'))->isAncestorOf(new StoragePath('one-two')));
+// Distinguish each independent validation condition and its exact boundary.
+foreach (['',str_repeat('x',4097),'a/b','a\\b',"a\0b"] as $badPattern) {
+    fails(InvalidArgumentException::class,static fn()=>$it->matching($badPattern));
+}
+same($it->mode,$it->matching(str_repeat('x',4096))->mode);
+$source->tree=[''=>['a/','b'],'a'=>['a/c/'],'a/c'=>['a/c/d']];
+foreach([Order::DepthFirst,Order::BreadthFirst] as $order){
+    $ordered=$it->withMode(Mode::Recursive)->withOrder($order);
+    same(['a','b'],paths($ordered->withMaxDepth(1)));
+    $expected=$order===Order::DepthFirst?['a','a/c','b']:['a','b','a/c'];
+    same($expected,paths($ordered->withMaxDepth(2)));
+}
+same(1,$fi->withChunkSize(1)->chunkSize);
+same(1,$fi->withMaxLineBytes(1)->maxLineBytes);
+same(0,$fi->withMaxBytes(0)->maxBytes);
+same(null,$fi->withMaxBytes(null)->maxBytes);
+same(4096,strlen($root->join(str_repeat('x',4096))->value));
+same(4096,strlen($root->join(str_repeat('x',2047),str_repeat('y',2048))->value));
+
+$source->tree=[''=>[]];
+$plan=\Componenta\Filesystem\DirectoryTreePlan::build($dir,new StoragePath('empty'),1);
+same(1,count($plan));same('empty',$plan[0][0]->value);same(true,$plan[0][1]);
+
+// The plan utility must defend itself even if a third-party iterator does
+// not validate direct-child relations or parent-before-child ordering.
+final class RawTreeIterator implements DirectoryIteratorInterface {
+    public Mode $mode { get => Mode::Recursive; }
+    public Order $order { get => Order::BreadthFirst; }
+    public ?int $maxDepth { get => null; }
+    public ?int $limit { get => null; }
+    public ?int $scanLimit { get => null; }
+    public function __construct(private readonly array $entries){}
+    public function withMode(Mode $mode):self{return $this;}
+    public function withOrder(Order $order):self{return $this;}
+    public function withMaxDepth(?int $maxDepth):self{return $this;}
+    public function withLimit(?int $limit):self{return $this;}
+    public function withScanLimit(?int $scanLimit):self{return $this;}
+    public function files():self{return $this;}
+    public function directories():self{return $this;}
+    public function filter(callable $predicate):self{return $this;}
+    public function matching(string $pattern):self{return $this;}
+    public function prune(callable $predicate):self{return $this;}
+    public function getIterator():Traversable{yield from $this->entries;}
+}
+final class RawTree implements DirectoryInterface {
+    public string $name { get => $this->path->basename; }
+    public ?DirectoryInterface $parent { get => null; }
+    public function __construct(public readonly StoragePath $path,private readonly array $entries){}
+    public function exists():bool{return true;}
+    public function getIterator():DirectoryIteratorInterface{return new RawTreeIterator($this->entries);}
+    public function file(string $name):FileInterface{throw new LogicException('Not used');}
+    public function directory(string $name):DirectoryInterface{throw new LogicException('Not used');}
+}
+foreach([
+    [new File($source,new StoragePath('a/missing/child'))],
+    [new File($source,new StoragePath('a/file')),new File($source,new StoragePath('a/file/child'))],
+    [new File($source,new StoragePath('outside'))],
+    [new Dir($source,new StoragePath('a'))],
+    [new Dir($source,new StoragePath())],
+    [new File($source,new StoragePath('a/duplicate')),new File($source,new StoragePath('a/duplicate'))],
+] as $invalidEntries){
+    $invalidTree=new RawTree(new StoragePath('a'),$invalidEntries);
+    fails(InvalidOperationException::class,static fn()=>\Componenta\Filesystem\DirectoryTreePlan::build($invalidTree,new StoragePath('target')));
+}
+same(false,$directoryMetadata->createdAt===null);
+$emptyDirectoryMetadata=new \Componenta\Filesystem\DirectoryMetadata();
+same(null,$emptyDirectoryMetadata->createdAt);
+same(null,$emptyDirectoryMetadata->modifiedAt);
+same(null,$emptyDirectoryMetadata->accessedAt);
 if ($checks < 60) throw new RuntimeException('Incomplete suite');
 printf("PASS core: %d checks\n", $checks);

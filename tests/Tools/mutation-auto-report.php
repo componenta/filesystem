@@ -9,7 +9,7 @@ if($root===false)throw new RuntimeException('Invalid package root.');
 $shards=filter_var($argv[2]??'1',FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>32]]);
 if($shards===false)throw new RuntimeException('Invalid shard count.');
 $expected=AutomaticMutations::inventory($root);
-$hash=hash('sha256',json_encode($expected,JSON_THROW_ON_ERROR));
+$hash=AutomaticMutations::fingerprint($root,$expected);
 $byId=[];
 for($i=0;$i<$shards;++$i){
     $path=$root.'/.coverage/auto-mutations-'.$i.'.json';
@@ -37,6 +37,9 @@ $ratio=100*$killed/$valid;
 printf("AUTO total: %d generated, %d killed, %d survived, %d invalid, %d inconclusive, %.2f%% conservative kill ratio\n",count($results),$killed,$survived,$invalid,$inconclusive,$ratio);
 foreach($results as $result){
     if($result['state']!=='killed')printf("AUTO review %s %s -> %s: %s\n",$result['id'],$result['before'],$result['after'],$result['state']);
+    if($result['state']==='inconclusive')foreach($result['uncertain'] as $issue){
+        printf("AUTO uncertain %s %s exit %d: %s\n",$result['id'],$issue['suite'],$issue['exit'],str_replace("\n"," ",$issue['detail']));
+    }
 }
 $report=['kind'=>'automatic-token-operators','operators'=>AutomaticMutations::operators(),'inventoryHash'=>$hash,'generated'=>count($results),'counts'=>$states,'conservativeKillRatio'=>$ratio,'results'=>$results];
 $json=json_encode($report,JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE|JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES)."\n";
