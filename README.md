@@ -23,3 +23,19 @@ composer test
 ```
 
 The standalone core suite does not require the Memory adapter. The CI matrix checks PHP 8.4 and 8.5; its results are independent of local offline test evidence.
+
+## Portable file transfers and metadata
+
+```php
+use Componenta\Filesystem\FileTransfer;
+use Componenta\Filesystem\WriteMode;
+
+FileTransfer::copy($source, $destination, maxBytes: 64 * 1024 * 1024);
+FileTransfer::copy($source, $destination, mode: WriteMode::Replace);
+// Only with caller-enforced exclusive access to both endpoints:
+FileTransfer::move($source, $newDestination);
+```
+
+The destination must implement `ConditionalStreamWritableFileInterface`. Copy is create-only by default and transfers contents using a source-owned PSR-7 stream, without requiring the source size or buffering in the transfer helper. Parent directories must exist. Move is explicitly non-atomic: it copies with `Create`, closes the source stream, and only then requests deletion. The caller must prevent concurrent changes to both endpoints (including aliases) and ensure the destination provides sufficient durability. No deletion is attempted after a copy or source-stream cleanup failure. See the [transfer contract](docs/contract.md#portable-file-transfers).
+
+`FileMetadata` exposes size and optional UTC `createdAt`, `modifiedAt`, and `accessedAt` observations. Unavailable timestamps are `null`; metadata does not promise a stable snapshot or preservation across content-only transfers.

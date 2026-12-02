@@ -23,7 +23,7 @@
         }
     },
     "scripts": {
-        "test": "@php tests/run.php",
+        "test": ["@php tests/run.php", "@php tests/transfer.php"],
         "analyse": "@php vendor/bin/phpstan analyse src --level=max --no-progress"
     },
     "require-dev": {
