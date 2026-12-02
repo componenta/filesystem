@@ -289,6 +289,16 @@ foreach([FileReadMode::Lines,FileReadMode::Chunks] as $readMode){
     $cursor=$configured->getIterator();$cursor->rewind();same('x',$cursor->current());unset($cursor);
     same($before+1,$invalidSource->closed);
 }
+// Unequal limits distinguish mode selection from mere size checking.
+$asymmetric=(new FileIterator($invalidSource))->withChunkSize(2)->withMaxLineBytes(5)->withMaxBytes(5);
+$invalidSource->parts=["abcd\n"];
+same(["abcd\n"],collectValues($asymmetric));
+fails(InvalidOperationException::class,static fn()=>collectValues($asymmetric->withMode(FileReadMode::Chunks)));
+$asymmetric=$asymmetric->withChunkSize(5)->withMaxLineBytes(2);
+$invalidSource->parts=['abcde'];
+same(['abcde'],collectValues($asymmetric->withMode(FileReadMode::Chunks)));
+fails(\Componenta\Filesystem\Exception\SizeLimitExceededException::class,static fn()=>collectValues($asymmetric));
+
 same(1,$fi->withChunkSize(1)->chunkSize);
 same(1,$fi->withMaxLineBytes(1)->maxLineBytes);
 same(0,$fi->withMaxBytes(0)->maxBytes);

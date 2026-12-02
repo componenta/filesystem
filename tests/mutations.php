@@ -32,4 +32,5 @@ return [
     ['file-source-part-limit','src/FileIterator.php','$length > $maximum','$length > $maximum + 1','tests/run.php'],
     ['file-source-total-limit','src/FileIterator.php','$length > $remaining','$length > $remaining + 1','tests/run.php'],
     ['file-source-budget-charge','src/FileIterator.php','$remaining -= $length;','/* aggregate bytes not charged */','tests/run.php'],
+    ['file-source-mode-limit','src/FileIterator.php','$this->mode === FileReadMode::Lines ? $this->maxLineBytes : $this->chunkSize','$this->mode === FileReadMode::Lines ? $this->chunkSize : $this->maxLineBytes','tests/run.php'],
 ];
