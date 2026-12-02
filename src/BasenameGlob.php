@@ -17,9 +17,12 @@ final readonly class BasenameGlob
         $chars = preg_split('//u', $pattern, -1, PREG_SPLIT_NO_EMPTY);
         if ($chars === false) throw new \InvalidArgumentException('Glob pattern must be valid UTF-8.');
         $tokens = [];
+        // Without any closing bracket, every '[' is literal. In particular,
+        // do not scan the remaining suffix again for each malformed opener.
+        $hasClosingBracket = str_contains($pattern, ']');
         for ($i = 0, $count = count($chars); $i < $count; ++$i) {
             $char = $chars[$i];
-            if ($char === '[') {
+            if ($char === '[' && $hasClosingBracket) {
                 $class = self::characterClass($chars, $i);
                 $tokens[] = $class ?? $char;
             } elseif ($char !== '*' || ($tokens[count($tokens) - 1] ?? null) !== '*') {
@@ -45,25 +48,29 @@ final readonly class BasenameGlob
             $items[] = ']';
             ++$i;
         }
-        while (($char = $chars[$i] ?? null) !== null && $char !== ']') {
-            $next = $chars[$i + 1] ?? null;
-            if ($char === '[' && $next === ':') {
-                $name = '';
-                $j = $i + 2;
-                while (isset($chars[$j]) && $chars[$j] !== ':' && $chars[$j] !== ']') {
-                    $name .= $chars[$j++];
+        $length = count($chars);
+        for (; $i < $length; ++$i) {
+            $char = $chars[$i];
+            if ($char === ']') break;
+            if ($char === '[') {
+                $next = $chars[$i + 1] ?? null;
+                if ($next === ':') {
+                    $name = '';
+                    for ($j = $i + 2; $j < $length; ++$j) {
+                        $member = $chars[$j];
+                        if ($member === ':' || $member === ']') break;
+                        $name .= $member;
+                    }
+                    if (($chars[$j] ?? null) === ':' && ($chars[$j + 1] ?? null) === ']') {
+                        $items[] = self::namedClass($name);
+                        $i = $j + 1; // The loop advances past the inner closing bracket.
+                        continue;
+                    }
+                } elseif ($next === '.' || $next === '=') {
+                    throw new \InvalidArgumentException('Locale-dependent collating and equivalence classes are unsupported.');
                 }
-                if (($chars[$j] ?? null) === ':' && ($chars[$j + 1] ?? null) === ']') {
-                    $items[] = self::namedClass($name);
-                    $i = $j + 2;
-                    continue;
-                }
-            }
-            if ($char === '[' && ($next === '.' || $next === '=')) {
-                throw new \InvalidArgumentException('Locale-dependent collating and equivalence classes are unsupported.');
             }
             $items[] = $char;
-            ++$i;
         }
         if (($chars[$i] ?? null) !== ']' || $items === []) return null;
         $ranges = [];

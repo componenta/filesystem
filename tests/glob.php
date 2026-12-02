@@ -8,8 +8,13 @@ require dirname(__DIR__).'/vendor/autoload.php';
 
 function checkGlob(string $pattern, string $name, bool $expected): void
 {
-    if (BasenameGlob::compile($pattern)->matches($name) !== $expected) {
-        throw new RuntimeException('Unexpected glob match: '.json_encode([$pattern,$name,$expected],JSON_THROW_ON_ERROR));
+    try {
+        $actual = BasenameGlob::compile($pattern)->matches($name);
+    } catch (Throwable $failure) {
+        throw new RuntimeException('Valid glob unexpectedly threw: '.json_encode([$pattern,$name],JSON_THROW_ON_ERROR),previous:$failure);
+    }
+    if ($actual !== $expected) {
+        throw new RuntimeException('Unexpected glob match: '.json_encode([$pattern,$name,$expected,$actual],JSON_THROW_ON_ERROR));
     }
 }
 
@@ -18,6 +23,19 @@ $cases = [
     ['??.txt','é.txt',true], ['[а-я].txt','ж.txt',true], ['[а-я].txt','A.txt',false],
     ['[!a-z]','é',true], ['[^a-z]','a',false], ['[]]',' ]',false], ['[]]',']',true],
     ['[-a]','-',true], ['[a-]','-',true], ['[[]','[',true], ['[','[',true],
+    ['[a-a]','a',true], ['[a-a]','b',false],
+    ['[a:b]',':',true], ['[a.b]','.',true], ['[a=b]','=',true],
+    ['[a:digit:]]','a]',true], ['[a:digit:]]','5]',false],
+    ['[[:digit:x]','x',true], ['[[:digit:x]','5',false],
+    ['[[:abc]','[',true], ['[[:abc]','a',true], ['[[:abc]','x',false],
+    ['[abc','[abc',true], ['[abc','a',false],
+    ['[abc]tail[xyz','atail[xyz',true], ['[abc]tail[xyz','atailx',false],
+    ['[]','[]',true], ['[!]','[!]',true],
+    ['[!]]',']',false], ['[!]]','x',true],
+    ['[[:digit:][:alpha:]]','7',true], ['[[:digit:][:alpha:]]','z',true],
+    ['[[:digit:][:alpha:]]','_',false],
+    [str_repeat('[',4096),str_repeat('[',4096),true],
+    [str_repeat('[',4095).'x',str_repeat('[',4095).'y',false],
     ['[[:digit:]]','9',true], ['[[:digit:]]','９',false],
     ['[[:alpha:]_]','_',true], ['[[:alpha:]]','é',false],
     ['[[:alnum:]]','5',true], ['[[:alnum:]]','é',false],
@@ -53,6 +71,52 @@ try {
         for ($j=mt_rand(0,12);$j>0;--$j) $name.=$alphabet[mt_rand(0,strlen($alphabet)-1)];
         checkGlob($pattern,$name,fnmatch($pattern,$name,FNM_NOESCAPE));
     }
+    // Independent DP oracle over generated logical tokens; unlike fnmatch,
+    // this exercises Unicode with no dependence on the installed locales.
+    $atoms = ['a'=>['literal','a'],'é'=>['literal','é'],'😀'=>['literal','😀'],
+        '?'=>['any',null],'*'=>['star',null],'[aé]'=>['set',['a','é']],
+        '[!aé]'=>['not-set',['a','é']],'[а-я]'=>['set',['а','ж','я']]];
+    $spellings=array_keys($atoms);
+    $alphabet=['a','b','é','😀','а','ж','я',"\u{0301}"];
+    mt_srand(391729);
+    for ($i=0;$i<2500;++$i) {
+        $pattern='';$tokens=[];$name='';
+        for ($j=mt_rand(1,9);$j>0;--$j) {
+            $atom=$spellings[mt_rand(0,count($spellings)-1)];
+            $pattern.=$atom;$tokens[]=$atoms[$atom];
+        }
+        $chars=[];
+        for ($j=mt_rand(0,12);$j>0;--$j) {
+            $char=$alphabet[mt_rand(0,count($alphabet)-1)];
+            $chars[]=$char;$name.=$char;
+        }
+        $reachable=array_fill(0,count($chars)+1,false);$reachable[0]=true;
+        foreach ($tokens as [$kind,$value]) {
+            $next=array_fill(0,count($chars)+1,false);
+            if ($kind==='star') {
+                $seen=false;
+                foreach ($reachable as $position=>$hit) {
+                    $seen=$seen||$hit;$next[$position]=$seen;
+                }
+            } else {
+                foreach ($chars as $position=>$char) {
+                    $accept=match ($kind) {
+                        'literal'=>$char===$value,
+                        'any'=>true,
+                        'set'=>in_array($char,$value,true),
+                        'not-set'=>!in_array($char,$value,true),
+                    };
+                    $next[$position+1]=$reachable[$position]&&$accept;
+                }
+            }
+            $reachable=$next;
+        }
+        checkGlob($pattern,$name,$reachable[count($chars)]);
+    }
+    try {
+        BasenameGlob::compile('*')->matches("\xff");
+        throw new RuntimeException('Invalid UTF-8 basename was accepted.');
+    } catch (\Componenta\Filesystem\Exception\InvalidOperationException) {}
     foreach (["\xff",'[z-a]','[[:unknown:]]','[[.a.]]','[[=a=]]'] as $invalid) {
         try {
             BasenameGlob::compile($invalid);
