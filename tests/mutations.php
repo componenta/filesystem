@@ -23,4 +23,6 @@ return [
     ['glob-star-retry','src/BasenameGlob.php','$i = ++$resume;','return false;','tests/glob.php'],
     ['depth-first-cursor-advance','src/DirectoryIterator.php','if ($advance) $cursor->next();','if (!$advance) $cursor->next();','tests/run.php'],
     ['depth-first-parent-order','src/DirectoryIterator.php','$stack[$top][2] = true;','$cursor->next();','tests/run.php'],
+    ['direct-child-parent-prefix','src/StoragePath.php','&& str_starts_with($this->value, $parent->value);',';','tests/run.php'],
+    ['direct-child-root-rejection','src/StoragePath.php','if ($this->isRoot) return false;','/* root guard skipped */','tests/run.php'],
 ];

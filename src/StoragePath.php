@@ -71,6 +71,16 @@ final class StoragePath implements \Stringable
 
     public function equals(self $other): bool { return $this->value === $other->value; }
 
+    /** Whether this validated path has exactly the specified direct parent. */
+    public function isDirectChildOf(self $parent): bool
+    {
+        if ($this->isRoot) return false;
+        $separator = strrpos($this->value, '/');
+        if ($separator === false) return $parent->isRoot;
+        return $separator === strlen($parent->value)
+            && str_starts_with($this->value, $parent->value);
+    }
+
     /** Strict ancestor: a path is not its own ancestor. */
     public function isAncestorOf(self $other): bool
     {

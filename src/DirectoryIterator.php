@@ -122,7 +122,7 @@ final class DirectoryIterator implements DirectoryIteratorInterface
             }
             ++$scanned;
             if ((!$entry instanceof FileInterface && !$entry instanceof DirectoryInterface)
-                || !$entry->path->parent?->equals($path)) {
+                || !$entry->path->isDirectChildOf($path)) {
                 throw new InvalidOperationException('Backend yielded an invalid direct child.');
             }
             yield $entry;

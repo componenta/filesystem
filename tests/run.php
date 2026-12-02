@@ -120,6 +120,16 @@ same(null,(new StoragePath('file.'))->extension);
 same('gz',(new StoragePath('file.tar.gz'))->extension);
 same($p,$p->join());
 same(false,(new StoragePath('one'))->isAncestorOf(new StoragePath('one-two')));
+// The allocation-free direct-parent check is equivalent to constructing
+// and validating the parent value, including root, numeric and Unicode names.
+$relations=['','a','ab','a/b','ab/b','a/b/c','0','0/0','0/1','é','é/😀','é','é/😀',str_repeat('x',4096),str_repeat('x',4094).'/y'];
+foreach ($relations as $childValue) {
+    $child=new StoragePath($childValue);
+    foreach ($relations as $parentValue) {
+        $parent=new StoragePath($parentValue);
+        same($child->parent?->equals($parent)??false,$child->isDirectChildOf($parent));
+    }
+}
 // Distinguish each independent validation condition and its exact boundary.
 foreach (['',str_repeat('x',4097),'a/b','a\\b',"a\0b"] as $badPattern) {
     fails(InvalidArgumentException::class,static fn()=>$it->matching($badPattern));
