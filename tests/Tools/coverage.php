@@ -1,0 +1,90 @@
+<?php
+
+declare(strict_types=1);
+
+use Componenta\Filesystem\Tests\Tools\CoverageReport;
+
+require __DIR__.'/CoverageReport.php';
+
+$root = realpath($argv[1] ?? getcwd());
+if ($root === false || !is_dir($root.'/src') || !is_file($root.'/vendor/autoload.php')) {
+    throw new RuntimeException('Pass an installed package root.');
+}
+if (!extension_loaded('xdebug')) throw new RuntimeException('Install Xdebug before running coverage.');
+$composer=json_decode(file_get_contents($root.'/composer.json'),true,512,JSON_THROW_ON_ERROR);
+$scripts=(array)($composer['scripts']['test']??[]);
+if ($scripts===[]) throw new RuntimeException('No test scripts configured.');
+$commands=[];
+foreach ($scripts as $script) {
+    if (!is_string($script) || preg_match('~\A@php (tests/[a-zA-Z0-9_./-]+\.php)\z~D',$script,$m)!==1) {
+        throw new RuntimeException('Unsupported test command: '.var_export($script,true));
+    }
+    $path=realpath($root.'/'.$m[1]);
+    if ($path===false || !str_starts_with($path,$root.'/tests/') || !is_file($path)) {
+        throw new RuntimeException('Invalid test script path.');
+    }
+    $commands[]=$path;
+}
+$directory=sys_get_temp_dir().'/componenta-coverage-'.bin2hex(random_bytes(12));
+if (!mkdir($directory,0700)) throw new RuntimeException('Cannot create private coverage directory.');
+try {
+    // An empty path segment retains the compiled-in extension scan directory.
+    // The ini setting and environment propagate to ordinary PHP CLI workers.
+    $prepend=__DIR__.'/coverage-prepend.php';
+    $ini='auto_prepend_file="'.addcslashes($prepend,"\\\"")."\"\n";
+    if (file_put_contents($directory.'/99-componenta-coverage.ini',$ini)===false) throw new RuntimeException('Cannot create coverage ini.');
+    $environment=getenv();
+    $environment['PHP_INI_SCAN_DIR']=(getenv('PHP_INI_SCAN_DIR')===false?'':getenv('PHP_INI_SCAN_DIR')).PATH_SEPARATOR.$directory;
+    $environment['XDEBUG_MODE']='coverage';
+    $environment['COMPONENTA_COVERAGE_ROOT']=$root;
+    $environment['COMPONENTA_COVERAGE_DIRECTORY']=$directory;
+
+    $runScript=static function(string $script,string $id) use ($environment,$root,$directory): array {
+        $env=$environment;$env['COMPONENTA_COVERAGE_RUN']=$id;
+        $process=proc_open([PHP_BINARY,$script],[STDIN,STDOUT,STDERR],$pipes,$root,$env);
+        if (!is_resource($process)) throw new RuntimeException('Cannot launch coverage test.');
+        $exit=proc_close($process);
+        if ($exit!==0) throw new RuntimeException('Coverage test failed: '.$script.' ('.$exit.')');
+        $found=false;$records=[];
+        foreach (glob($directory.'/*.json')?:[] as $path) {
+            $record=json_decode(file_get_contents($path),true,512,JSON_THROW_ON_ERROR);
+            if ($record['run']!==$id) continue;
+            $records[]=$record['lines'];
+            if ($record['script']===$script) $found=true;
+            unlink($path);
+        }
+        if (!$found) throw new RuntimeException('Missing coverage from successful test process: '.$script);
+        return $records;
+    };
+    $inventoryScript=realpath(__DIR__.'/coverage-inventory.php');
+    if ($inventoryScript===false) throw new RuntimeException('Missing coverage inventory.');
+    $inventories=$runScript($inventoryScript,'inventory');
+    if (count($inventories)!==1) throw new RuntimeException('Expected exactly one inventory.');
+    $observations=[];
+    foreach ($commands as $index=>$script) {
+        foreach ($runScript($script,'suite-'.$index) as $record) $observations[]=$record;
+    }
+    $files=[];
+    foreach(new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root.'/src',FilesystemIterator::SKIP_DOTS)) as $file) {
+        if ($file->isFile()&&$file->getExtension()==='php') $files[]=substr($file->getPathname(),strlen($root)+1);
+    }
+    sort($files,SORT_STRING);
+    $report=CoverageReport::build($files,$inventories[0],$observations);
+    $report['processes']=count($observations);
+    $report['php']=PHP_VERSION;
+    $report['xdebug']=phpversion('xdebug');
+    $percent=100*$report['covered']/$report['executable'];
+    printf("COVERAGE total: %d/%d executable lines (%.2f%%), %d successful-shutdown process records\n",$report['covered'],$report['executable'],$percent,$report['processes']);
+    foreach($report['files'] as $path=>$metrics) {
+        if ($metrics['executable']===0) continue;
+        printf("COVERAGE %s: %d/%d; uncovered: %s\n",$path,$metrics['covered'],$metrics['executable'],implode(',',$metrics['uncovered']));
+    }
+    $output=$root.'/.coverage';
+    if (!is_dir($output)&&!mkdir($output,0700)) throw new RuntimeException('Cannot create report directory.');
+    if (file_put_contents($output.'/lines.json',json_encode($report,JSON_THROW_ON_ERROR|JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES)."\n")===false) {
+        throw new RuntimeException('Cannot save coverage report.');
+    }
+} finally {
+    foreach(glob($directory.'/*')?:[] as $file) unlink($file);
+    rmdir($directory);
+}

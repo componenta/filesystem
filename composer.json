@@ -23,8 +23,14 @@
         }
     },
     "scripts": {
-        "test": ["@php tests/run.php", "@php tests/transfer.php", "@php tests/temporary.php"],
-        "analyse": "@php vendor/bin/phpstan analyse src --level=max --no-progress"
+        "test": [
+            "@php tests/run.php",
+            "@php tests/transfer.php",
+            "@php tests/temporary.php",
+            "@php tests/Tools/coverage-report-test.php"
+        ],
+        "analyse": "@php vendor/bin/phpstan analyse src --level=max --no-progress",
+        "coverage": "@php tests/Tools/coverage.php ."
     },
     "require-dev": {
         "phpstan/phpstan": "^2.1"

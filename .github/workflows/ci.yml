@@ -17,9 +17,19 @@ jobs:
         with:
           php-version: ${{ matrix.php }}
           tools: composer:v2
-          coverage: none
+          coverage: ${{ matrix.php == '8.4' && 'xdebug' || 'none' }}
       - run: composer validate --strict
       - run: composer install --prefer-dist --no-interaction --no-progress --no-plugins --no-scripts
       - run: find src tests -name '*.php' -print0 | xargs -0 -n1 php -l
       - run: composer test
       - run: composer analyse
+
+      - name: Measure executable line coverage
+        if: matrix.php == '8.4'
+        run: composer coverage
+      - uses: actions/upload-artifact@v4
+        if: matrix.php == '8.4'
+        with:
+          name: line-coverage-8.4
+          path: .coverage/lines.json
+          if-no-files-found: error
