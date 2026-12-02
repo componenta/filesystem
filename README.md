@@ -81,3 +81,5 @@ For reproducible executable-line coverage with Xdebug installed, run `composer c
 A shared `ReadCleanupException` preserves the primary read failure and cleanup failure when an adapter cannot close an owned stream. Adapter-specific subclasses may retain further causes.
 
 Automatic operator mutation audit: run `composer mutate:automatic` followed by `composer mutate:report` with the installed development dependencies. The automatic audit covers all occurrences of its declared operators; the report separates survived, invalid and inconclusive mutations. See [the audit contract](docs/contract.md#automatic-operator-mutation-audit). It is not a general MSI.
+
+Basename glob matching is case-sensitive and deterministic over UTF-8 code points, independent of the process locale. See the [glob contract](docs/contract.md#basename-glob-semantics). `composer coverage:branches` is an explicit opcode diagnostic; Xdebug branch instrumentation failures are not counted as coverage. See [diagnostic branch coverage](docs/contract.md#diagnostic-branch-coverage).
