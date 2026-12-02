@@ -149,10 +149,28 @@ final class DirectoryIterator implements DirectoryIteratorInterface
     /** @return \Generator<int, FilesystemEntryInterface> */
     private function depthFirst(StoragePath $path, int $depth, ?int $maxDepth, int &$scanned): \Generator
     {
-        foreach ($this->children($path, $scanned) as $entry) {
+        // Keep only suspended direct-child cursors, not a recursive chain of
+        // generator calls. Advance a parent only after its child's subtree
+        // finishes: inspecting a sibling early would change scan budgets,
+        // failure timing and callback order.
+        /** @var list<array{\Generator<int, FilesystemEntryInterface>, int, bool}> $stack */
+        $stack = [[$this->children($path, $scanned), $depth, false]];
+        while ($stack !== []) {
+            $top = count($stack) - 1;
+            [$cursor, $currentDepth, $advance] = $stack[$top];
+            if ($advance) $cursor->next();
+            if (!$cursor->valid()) {
+                array_pop($stack);
+                continue;
+            }
+
+            $entry = $cursor->current();
+            $stack[$top][2] = true;
             yield $entry;
-            if ($entry instanceof DirectoryInterface && ($maxDepth === null || $depth < $maxDepth) && $this->mayDescend($entry)) {
-                yield from $this->depthFirst($entry->path, $depth + 1, $maxDepth, $scanned);
+            if ($entry instanceof DirectoryInterface
+                && ($maxDepth === null || $currentDepth < $maxDepth)
+                && $this->mayDescend($entry)) {
+                $stack[] = [$this->children($entry->path, $scanned), $currentDepth + 1, false];
             }
         }
     }

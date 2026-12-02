@@ -21,4 +21,6 @@ return [
     ['glob-single-code-point','src/BasenameGlob.php',"\$token === '?' || ",'','tests/glob.php'],
     ['glob-negation','src/BasenameGlob.php','return !$negated;','return $negated;','tests/glob.php'],
     ['glob-star-retry','src/BasenameGlob.php','$i = ++$resume;','return false;','tests/glob.php'],
+    ['depth-first-cursor-advance','src/DirectoryIterator.php','if ($advance) $cursor->next();','if (!$advance) $cursor->next();','tests/run.php'],
+    ['depth-first-parent-order','src/DirectoryIterator.php','$stack[$top][2] = true;','$cursor->next();','tests/run.php'],
 ];

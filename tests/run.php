@@ -125,6 +125,40 @@ foreach([Order::DepthFirst,Order::BreadthFirst] as $order){
     $expected=$order===Order::DepthFirst?['a','a/c','b']:['a','b','a/c'];
     same($expected,paths($ordered->withMaxDepth(2)));
 }
+// Deep DFS is iterative and preserves lazy preorder without prefetching a
+// sibling before its preceding directory's subtree. Build only a linear chain
+// plus one sibling at each level, to exercise suspended cursor ownership.
+$source->tree = [];
+$chain = '';
+$levels = 600;
+$preorder = [];
+$siblings = [];
+for ($i = 0; $i < $levels; ++$i) {
+    $child = $chain === '' ? 'd' : $chain.'/d';
+    $sibling = $chain === '' ? 's' : $chain.'/s';
+    $source->tree[$chain] = [$child.'/', $sibling];
+    $preorder[] = $child;
+    $siblings[] = $sibling;
+    $chain = $child;
+}
+$source->tree[$chain] = [];
+$deep = $it->withMode(Mode::Recursive);
+$startCalls = $source->calls;
+same(array_slice($preorder,0,10),paths($deep->withLimit(10)));
+same(10,$source->calls-$startCalls);
+same(array_merge($preorder,array_reverse($siblings)),paths($deep));
+same(array_slice($preorder,0,20),paths($deep->withLimit(20)->withScanLimit(20)));
+fails(TraversalLimitExceededException::class,static fn()=>paths($deep->withScanLimit(20)));
+$visited=[];
+$pruned=$deep->prune(static function(DirectoryInterface $entry)use(&$visited):bool{
+    $visited[]=$entry->path->value;return $entry->path->depth===3;
+});
+same(array_merge(array_slice($preorder,0,3),array_reverse(array_slice($siblings,0,3))),paths($pruned));
+same(array_slice($preorder,0,3),$visited);
+// A malformed sibling must not be inspected before the first subtree.
+$source->tree = [''=>['a/','wrong/nested'],'a'=>['a/first']];
+same(['a','a/first'],paths($deep->withLimit(2)));
+fails(InvalidOperationException::class,static fn()=>paths($deep));
 same(1,$fi->withChunkSize(1)->chunkSize);
 same(1,$fi->withMaxLineBytes(1)->maxLineBytes);
 same(0,$fi->withMaxBytes(0)->maxBytes);
