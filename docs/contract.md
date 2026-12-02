@@ -55,3 +55,7 @@ Shutdown shards are atomically renamed after complete JSON serialization; partia
 ## Targeted mutation checks
 
 `composer mutate:targeted` executes the explicit source-replacement manifest in `tests/mutations.php` on a private Linux workspace containing a copy of the installed package and its dependencies. Each selected script must pass before mutation; each mutant is syntax-checked, executed in a fresh bounded PHP subprocess, and restored in the scratch workspace. Survived, invalid and inconclusive mutations fail the check. Timeouts and infrastructure failures are not counted as kills. Reports are saved in `.coverage/mutations.json`. These are selected behavioral fault probes, not an exhaustive automatic mutation analysis, and their killed count is not a general mutation score.
+
+## Adapter-owned read cleanup
+
+`Exception\ReadCleanupException` is the shared optional failure type for a failed cleanup of an adapter-owned read stream. Its `readFailure` retains any primary read/validation failure, and `getPrevious()` retains the cleanup failure. Adapters may specialize it to expose additional causes. It does not imply ownership of a stream successfully returned to the caller. A failed close must not be silently treated as success when the adapter owns cleanup.

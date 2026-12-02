@@ -77,3 +77,5 @@ $directory->setTimestamps($modifiedAt, $accessedAt);
 This optional capability is declared by `TimestampWritableEntryInterface`. Both dates are explicit, and the entry must already exist. Timestamp resolution depends on the adapter; this does not change contents or creation time, and does not provide an atomic content/metadata transfer. See [timestamp mutation semantics](docs/contract.md#timestamp-mutation).
 
 For reproducible executable-line coverage with Xdebug installed, run `composer coverage`; see [measurement details](docs/contract.md#coverage-measurement). This is separate from the ordinary assertion counts.
+
+A shared `ReadCleanupException` preserves the primary read failure and cleanup failure when an adapter cannot close an owned stream. Adapter-specific subclasses may retain further causes.

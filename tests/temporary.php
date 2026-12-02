@@ -12,7 +12,7 @@ namespace Componenta\Filesystem {
 }
 
 namespace {
-    use Componenta\Filesystem\{ConditionalWritableFileInterface, DirectoryIteratorInterface, ExclusiveCreatableDirectoryInterface, DeletableFileInterface, FileIteratorInterface, RecursiveDeletableDirectoryInterface, StoragePath, TemporaryResource, TemporaryResourceState as State, WritableDirectoryInterface, WriteMode};
+    use Componenta\Filesystem\{ConditionalWritableFileInterface, DirectoryIteratorInterface, ExclusiveCreatableDirectoryInterface, DeletableFileInterface, FileIteratorInterface, RecursiveDeletableDirectoryInterface, StoragePath, TemporaryResource, TemporaryResourceState as State, WritableDirectoryInterface, WritableFileInterface, WriteMode};
     use Componenta\Filesystem\Exception\{EntryAlreadyExistsException, InvalidOperationException, TemporaryAllocationException, WriteException};
     use Psr\Http\Message\StreamInterface;
 
@@ -46,31 +46,37 @@ namespace {
             if ($this->cleanupFailure !== null) throw $this->cleanupFailure;
         }
     }
-    final class TempProbeFile implements ConditionalWritableFileInterface, DeletableFileInterface {
+    class TempPlainFile implements WritableFileInterface {
         public string $name { get => $this->path->basename; }
         public ?string $extension { get => null; }
         public ?WritableDirectoryInterface $parent { get => null; }
-        public function __construct(private readonly TempProbeStore $store, public readonly StoragePath $path) {}
+        public function __construct(protected readonly TempProbeStore $store, public readonly StoragePath $path) {}
         public function exists(): bool { return isset($this->store->entries[$this->path->value]); }
         public function getIterator(): FileIteratorInterface { throw new LogicException('Not used'); }
         public function read(?int $maxBytes = null): string { return $this->store->entries[$this->path->value]; }
         public function readStream(): StreamInterface { throw new LogicException('Not used'); }
         public function write(string $content): void { throw new LogicException('Must use Create mode'); }
         public function writeStream(StreamInterface $stream, ?int $maxBytes = null): void { throw new LogicException('Not used'); }
+    }
+    final class TempProbeFile extends TempPlainFile implements ConditionalWritableFileInterface, DeletableFileInterface {
         public function writeWithMode(string $content, WriteMode $mode): void {
             if ($mode !== WriteMode::Create) throw new LogicException('Expected Create');
             $this->store->create($this->path,$content);
         }
         public function delete(): void { $this->store->delete($this->path); }
     }
-    final class TempProbeDirectory implements WritableDirectoryInterface, ExclusiveCreatableDirectoryInterface, RecursiveDeletableDirectoryInterface {
+    class TempPlainDirectory implements WritableDirectoryInterface {
         public string $name { get => $this->path->basename; }
         public ?WritableDirectoryInterface $parent { get => null; }
-        public function __construct(private readonly TempProbeStore $store, public readonly StoragePath $path) {}
+        public ?WritableFileInterface $fileOverride = null;
+        public ?WritableDirectoryInterface $directoryOverride = null;
+        public function __construct(protected readonly TempProbeStore $store, public readonly StoragePath $path) {}
         public function exists(): bool { return array_key_exists($this->path->value,$this->store->entries); }
         public function getIterator(): DirectoryIteratorInterface { throw new LogicException('Not used'); }
-        public function file(string $name): TempProbeFile { return new TempProbeFile($this->store,$this->path->join($name)); }
-        public function directory(string $name): self { return new self($this->store,$this->path->join($name)); }
+        public function file(string $name): WritableFileInterface { return $this->fileOverride ?? new TempProbeFile($this->store,$this->path->join($name)); }
+        public function directory(string $name): WritableDirectoryInterface { return $this->directoryOverride ?? new TempProbeDirectory($this->store,$this->path->join($name)); }
+    }
+    final class TempProbeDirectory extends TempPlainDirectory implements ExclusiveCreatableDirectoryInterface, RecursiveDeletableDirectoryInterface {
         public function create(bool $recursive = false): void { throw new LogicException('Must exclusively create'); }
         public function createExclusive(): void { $this->store->create($this->path,null); }
         public function delete(): void { throw new LogicException('Must delete recursively'); }
@@ -105,5 +111,23 @@ namespace {
     $lease=TemporaryResource::createDirectory($parent);
     $store->duringCleanup=static function()use($lease):void { same(State::Cleaning,$lease->state); fails(InvalidOperationException::class,static fn()=>$lease->close()); fails(InvalidOperationException::class,static fn()=>$lease->release()); };
     $lease->close(); same(State::Closed,$lease->state); same(false,$lease->entry->exists()); $store->duringCleanup=null;
+    // Optional capabilities are mandatory for ownership: reject before invoking
+    // any creation or deletion, even if a backend resolves a writable handle.
+    $beforeCreates = $store->creates; $beforeDeletes = $store->deletes;
+    $beforeEntries = $store->entries;
+    $parent->fileOverride = new TempPlainFile($store,new StoragePath('work/unconditional'));
+    fails(InvalidOperationException::class,static fn()=>TemporaryResource::createFile($parent));
+    $parent->directoryOverride = new TempPlainDirectory($store,new StoragePath('work/non-exclusive'));
+    fails(InvalidOperationException::class,static fn()=>TemporaryResource::createDirectory($parent));
+    // A capable but misbound handle must not create or delete an unrelated address.
+    $parent->fileOverride = new TempProbeFile($store,new StoragePath('elsewhere/file'));
+    $parent->directoryOverride = new TempProbeDirectory($store,new StoragePath('elsewhere/directory'));
+    fails(InvalidOperationException::class,static fn()=>TemporaryResource::createFile($parent));
+    fails(InvalidOperationException::class,static fn()=>TemporaryResource::createDirectory($parent));
+    same($beforeCreates,$store->creates); same($beforeDeletes,$store->deletes);
+    same($beforeEntries,$store->entries);
+    $class = TemporaryResource::class;
+    fails(InvalidOperationException::class,static fn()=>unserialize('O:'.strlen($class).':"'.$class.'":0:{}'));
+    same($beforeEntries,$store->entries);
     printf("PASS temporary resource lifecycle: %d checks\n",$checks);
 }

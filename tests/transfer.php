@@ -130,4 +130,13 @@ same(0,$src->deletes);
 $dst->importFailure=null;$src->deleteFailure=new RuntimeException('partial deletion');
 $error=fails(TransferSourceDeletionException::class,static fn()=>DirectoryTransfer::move($src,$dst));
 same($src->deleteFailure,$error->getPrevious());same(true,$dst->imported);same(1,$src->deletes);
+// Read-cleanup exceptions preserve the primary failure, even when cleanup
+// failed after an otherwise successful read.
+$readFailure=new \Componenta\Filesystem\Exception\ReadException('read failed');
+$closeFailure=new RuntimeException('close failed');
+$cleanup=new \Componenta\Filesystem\Exception\ReadCleanupException($closeFailure,$readFailure);
+same(true,$cleanup instanceof \Componenta\Filesystem\Exception\FilesystemExceptionInterface);
+same($readFailure,$cleanup->readFailure);same($closeFailure,$cleanup->getPrevious());
+$cleanup=new \Componenta\Filesystem\Exception\ReadCleanupException($closeFailure);
+same(null,$cleanup->readFailure);same($closeFailure,$cleanup->getPrevious());
 printf("PASS transfer orchestration: %d checks\n",$checks);

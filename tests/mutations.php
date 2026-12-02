@@ -16,4 +16,6 @@ return [
     ['directory-move-skips-deletion','src/DirectoryTransfer.php','$source->deleteRecursively();','/* deletion skipped */','tests/transfer.php'],
     ['temporary-retry-off-by-one','src/TemporaryResource.php','$i < 8','$i < 7','tests/temporary.php'],
     ['temporary-repeat-delete','src/TemporaryResource.php','$this->lifecycle === TemporaryResourceState::Closed || $this->lifecycle === TemporaryResourceState::Released','$this->lifecycle === TemporaryResourceState::Released','tests/temporary.php'],
+    ['temporary-path-binding','src/TemporaryResource.php','if (!$entry->path->equals($path))','if (false)','tests/temporary.php'],
+    ['read-cleanup-primary','src/Exception/ReadCleanupException.php','previous: $closeFailure','previous: $readFailure','tests/transfer.php'],
 ];
