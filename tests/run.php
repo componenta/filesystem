@@ -154,7 +154,12 @@ foreach([Order::DepthFirst,Order::BreadthFirst] as $order){
 // plus one sibling at each level, to exercise suspended cursor ownership.
 $source->tree = [];
 $chain = '';
-$levels = 600;
+// Xdebug branch instrumentation also tracks execution paths. Repeating
+// identical transitions hundreds of levels deep can dominate its runtime.
+// Keep the identical preorder/budget/pruning assertions at a smaller depth
+// only in branch diagnostics; normal, mutation and line-coverage runs use 600.
+$levels = getenv('COMPONENTA_COVERAGE_BRANCHES') === '1' ? 32 : 600;
+if ($levels !== 600) printf("BRANCH PROFILE: DFS fixture depth %d (ordinary stress: 600)\n", $levels);
 $preorder = [];
 $siblings = [];
 for ($i = 0; $i < $levels; ++$i) {

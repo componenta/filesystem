@@ -45,9 +45,10 @@ try {
     $environment['COMPONENTA_COVERAGE_DIRECTORY']=$directory;
     $environment['COMPONENTA_COVERAGE_BRANCHES']=$branchMode?'1':'0';
 
-    $runScript=static function(string $script,string $id) use ($environment,$root,$directory): array {
+    $runScript=static function(string $script,string $id) use ($environment,$root,$directory,$branchMode): array {
         $env=$environment;$env['COMPONENTA_COVERAGE_RUN']=$id;
-        $process=proc_open([PHP_BINARY,$script],[STDIN,STDOUT,STDERR],$pipes,$root,$env);
+        $command = $branchMode ? ['timeout','--kill-after=5s','180s',PHP_BINARY,$script] : [PHP_BINARY,$script];
+        $process=proc_open($command,[STDIN,STDOUT,STDERR],$pipes,$root,$env);
         if (!is_resource($process)) throw new RuntimeException('Cannot launch coverage test.');
         $exit=proc_close($process);
         if ($exit!==0) throw new RuntimeException('Coverage test failed: '.$script.' ('.$exit.')');
@@ -107,6 +108,7 @@ try {
     }
     if ($branchMode) {
         $graph=BranchCoverageReport::build($files,$inventories[0]['branches'],array_column($observations,'branches'));
+        $graph['testProfile']='branch-instrumented; core repetitive stress fixtures scaled down; ordinary tests retain full stress';
         $graph['php']=PHP_VERSION;
         $graph['xdebug']=phpversion('xdebug');
         $graph['processes']=count($observations);

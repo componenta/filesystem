@@ -23,6 +23,12 @@ function checkGlob(string $pattern, string $name, bool $expected): void
     }
 }
 
+// Only scale repetitive stress patterns during opcode instrumentation.
+// Exact public pattern-length boundary tests remain in tests/run.php.
+$branchProfile = getenv('COMPONENTA_COVERAGE_BRANCHES') === '1';
+$stressLength = $branchProfile ? 64 : 4096;
+$alternatingCount = $branchProfile ? 32 : 1000;
+if ($branchProfile) printf("BRANCH PROFILE: repeated glob length %d, alternating count %d (ordinary stress: 4096/1000)\n",$stressLength,$alternatingCount);
 $cases = [
     ['?.txt','é.txt',true], ['?.txt','😀.txt',true], ['?.txt','é.txt',false],
     ['??.txt','é.txt',true], ['[а-я].txt','ж.txt',true], ['[а-я].txt','A.txt',false],
@@ -41,8 +47,8 @@ $cases = [
     ['[!]]',']',false], ['[!]]','x',true],
     ['[[:digit:][:alpha:]]','7',true], ['[[:digit:][:alpha:]]','z',true],
     ['[[:digit:][:alpha:]]','_',false],
-    [str_repeat('[',4096),str_repeat('[',4096),true],
-    [str_repeat('[',4095).'x',str_repeat('[',4095).'y',false],
+    [str_repeat('[',$stressLength),str_repeat('[',$stressLength),true],
+    [str_repeat('[',$stressLength-1).'x',str_repeat('[',$stressLength-1).'y',false],
     ['[[:digit:]]','9',true], ['[[:digit:]]','９',false],
     ['[[:alpha:]_]','_',true], ['[[:alpha:]]','é',false],
     ['[[:alnum:]]','5',true], ['[[:alnum:]]','é',false],
@@ -58,8 +64,8 @@ $cases = [
     ['*','',true], ['a**b*','ab',true], ['a*b*c','abbbbc',true], ['a*b*c','abbbbd',false],
     ['*ab*ab','abab',true], ['*ab*ab','aba',false], ['*.txt','.txt',true],
     ['*.txt','A.TXT',false], ['[!x]','*',true], ['?','',false],
-    [str_repeat('*a',1000).'b',str_repeat('a',1000),false],
-    [str_repeat('x',4096),str_repeat('x',4096),true],
+    [str_repeat('*a',$alternatingCount).'b',str_repeat('a',$alternatingCount),false],
+    [str_repeat('x',$stressLength),str_repeat('x',$stressLength),true],
 ];
 $previous=setlocale(LC_CTYPE,'0');
 try {
