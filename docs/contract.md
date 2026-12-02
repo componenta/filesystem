@@ -71,3 +71,7 @@ Uncaught native PHP `Error`/`ErrorException` with a normal PHP failure exit are 
 ### Basename glob semantics
 
 `matching()` matches the entire basename case-sensitively over UTF-8 code points, independent of process locale. `*` matches zero or more code points; `?` matches one; bracket classes support literal members, ascending code-point ranges, `!`/`^` negation, and standard ASCII POSIX named classes. An unclosed ordinary bracket is literal; malformed UTF-8, descending ranges, unknown named classes and locale-dependent collating/equivalence constructs are rejected. There is no escaping or normalization. Matching uses bounded-size tokenization and an iterative wildcard matcher, not recursive regex backtracking; pathological patterns may still require O(pattern × name) comparisons.
+
+### Diagnostic branch coverage
+
+`composer coverage:branches` collects Xdebug opcode blocks and outgoing edges of branching blocks, with inventory hits excluded. It publishes `.coverage/branches.json` and keeps the accompanying line report separate from the ordinary line-only measurement used by mutation scheduling. These are opcode-level metrics, not source-level condition/MC/DC or complete path coverage. CI measures on PHP 8.4: the earlier PHP 8.5 branch-instrumented diagnostic exited 139 even with CLI opcache disabled. PHP 8.5 functional tests and static analysis remain mandatory; branch coverage for that runtime is not claimed until the instrumentation failure is resolved. An unsuccessful instrumented test is an audit failure, never credited as coverage.

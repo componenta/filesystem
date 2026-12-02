@@ -29,10 +29,12 @@
             "@php tests/transfer.php",
             "@php tests/temporary.php",
             "@php tests/Tools/coverage-report-test.php",
+            "@php tests/Tools/branch-coverage-report-test.php",
             "@php tests/Tools/automatic-mutations-test.php"
         ],
         "analyse": "@php vendor/bin/phpstan analyse src --level=max --no-progress",
         "coverage": "@php tests/Tools/coverage.php .",
+        "coverage:branches": "@php tests/Tools/coverage.php . --branches",
         "mutate:targeted": "@php tests/Tools/mutation.php .",
         "mutate:automatic": "@php tests/Tools/mutation-auto.php .",
         "mutate:report": "@php tests/Tools/mutation-auto-report.php ."

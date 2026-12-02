@@ -2,9 +2,12 @@
 
 declare(strict_types=1);
 
-use Componenta\Filesystem\Tests\Tools\CoverageReport;
+use Componenta\Filesystem\Tests\Tools\{BranchCoverageReport, CoverageReport};
 
 require __DIR__.'/CoverageReport.php';
+require __DIR__.'/BranchCoverageReport.php';
+$branchMode = ($argv[2] ?? '') === '--branches';
+if (isset($argv[2]) && !$branchMode) throw new RuntimeException('Unknown coverage option.');
 
 $root = realpath($argv[1] ?? getcwd());
 if ($root === false || !is_dir($root.'/src') || !is_file($root.'/vendor/autoload.php')) {
@@ -31,13 +34,14 @@ try {
     // An empty path segment retains the compiled-in extension scan directory.
     // The ini setting and environment propagate to ordinary PHP CLI workers.
     $prepend=__DIR__.'/coverage-prepend.php';
-    $ini='auto_prepend_file="'.addcslashes($prepend,"\\\"")."\"\n";
+    $ini="opcache.enable_cli=0\n".'auto_prepend_file="'.addcslashes($prepend,"\\\"")."\"\n";
     if (file_put_contents($directory.'/99-componenta-coverage.ini',$ini)===false) throw new RuntimeException('Cannot create coverage ini.');
     $environment=getenv();
     $environment['PHP_INI_SCAN_DIR']=(getenv('PHP_INI_SCAN_DIR')===false?'':getenv('PHP_INI_SCAN_DIR')).PATH_SEPARATOR.$directory;
     $environment['XDEBUG_MODE']='coverage';
     $environment['COMPONENTA_COVERAGE_ROOT']=$root;
     $environment['COMPONENTA_COVERAGE_DIRECTORY']=$directory;
+    $environment['COMPONENTA_COVERAGE_BRANCHES']=$branchMode?'1':'0';
 
     $runScript=static function(string $script,string $id) use ($environment,$root,$directory): array {
         $env=$environment;$env['COMPONENTA_COVERAGE_RUN']=$id;
@@ -49,7 +53,7 @@ try {
         foreach (glob($directory.'/*.json')?:[] as $path) {
             $record=json_decode(file_get_contents($path),true,512,JSON_THROW_ON_ERROR);
             if ($record['run']!==$id) continue;
-            $records[]=$record['lines'];
+            $records[]=$record;
             if ($record['script']===$script) $found=true;
             unlink($path);
         }
@@ -61,15 +65,18 @@ try {
     $inventories=$runScript($inventoryScript,'inventory');
     if (count($inventories)!==1) throw new RuntimeException('Expected exactly one inventory.');
     $observations=[];
-    $suiteHits=[];
+    $suiteLines=[];
     foreach ($commands as $index=>$script) {
+        $records=$runScript($script,'suite-'.$index);
+        foreach ($records as $record) $observations[]=$record;
+        // Useful for choosing the first suites to exercise a mutant. It is
+        // advisory, never a proof that a different suite cannot execute it.
         $suite=substr($script,strlen($root)+1);
-        $suiteHits[$suite]=[];
-        foreach ($runScript($script,'suite-'.$index) as $record) {
-            $observations[]=$record;
-            foreach ($record as $file=>$lines) {
+        $suiteLines[$suite]=[];
+        foreach ($records as $record) {
+            foreach ($record['lines'] as $file=>$lines) {
                 foreach ($lines as $line=>$status) {
-                    if ($status===1) $suiteHits[$suite][$file][$line]=true;
+                    if ($status===1) $suiteLines[$suite][$file][$line]=true;
                 }
             }
         }
@@ -79,11 +86,11 @@ try {
         if ($file->isFile()&&$file->getExtension()==='php') $files[]=substr($file->getPathname(),strlen($root)+1);
     }
     sort($files,SORT_STRING);
-    $report=CoverageReport::build($files,$inventories[0],$observations);
+    $report=CoverageReport::build($files,$inventories[0]['lines'],array_column($observations,'lines'));
     $report['processes']=count($observations);
     $report['php']=PHP_VERSION;
     $report['xdebug']=phpversion('xdebug');
-    $report['suiteHits']=$suiteHits;
+    $report['suiteHits']=$suiteLines;
     $percent=100*$report['covered']/$report['executable'];
     printf("COVERAGE total: %d/%d executable lines (%.2f%%), %d successful-shutdown process records\n",$report['covered'],$report['executable'],$percent,$report['processes']);
     foreach($report['files'] as $path=>$metrics) {
@@ -92,8 +99,26 @@ try {
     }
     $output=$root.'/.coverage';
     if (!is_dir($output)&&!mkdir($output,0700)) throw new RuntimeException('Cannot create report directory.');
-    if (file_put_contents($output.'/lines.json',json_encode($report,JSON_THROW_ON_ERROR|JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES)."\n")===false) {
+    $lineOutput = $branchMode ? '/branch-lines.json' : '/lines.json';
+    if (file_put_contents($output.$lineOutput,json_encode($report,JSON_THROW_ON_ERROR|JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES)."\n")===false) {
         throw new RuntimeException('Cannot save coverage report.');
+    }
+    if ($branchMode) {
+        $graph=BranchCoverageReport::build($files,$inventories[0]['branches'],array_column($observations,'branches'));
+        $graph['php']=PHP_VERSION;
+        $graph['xdebug']=phpversion('xdebug');
+        $graph['processes']=count($observations);
+        foreach (['blocks','decisionEdges'] as $metric) {
+            $count=$graph[$metric];
+            printf("BRANCH COVERAGE %s: %d/%d (%.2f%%)\n",$metric,$count['covered'],$count['total'],100*$count['covered']/$count['total']);
+        }
+        foreach ($graph['files'] as $path=>$metrics) {
+            $count=$metrics['decisionEdges'];
+            if ($count['total']>0) printf("BRANCH COVERAGE %s: %d/%d decision edges\n",$path,$count['covered'],$count['total']);
+        }
+        if(file_put_contents($output.'/branches.json',json_encode($graph,JSON_THROW_ON_ERROR|JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES)."\n")===false){
+            throw new RuntimeException('Cannot save branch coverage report.');
+        }
     }
 } finally {
     foreach(glob($directory.'/*')?:[] as $file) unlink($file);
