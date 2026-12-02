@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 // Selected behavioral faults in the core. One exact source replacement per run.
 return [
-    ['path-dotdot','src/StoragePath.php',"\$segment === '.' || \$segment === '..'","\$segment === '.'",'tests/run.php'],
+    // The complete-path grammar is now the final admission guard even for
+    // join(). Mutate that guard rather than a redundant earlier dot check.
+    ['path-dotdot','src/StoragePath.php','\.{1,2}','\.{1}','tests/run.php'],
     ['path-length-boundary','src/StoragePath.php','strlen($value) > 4096','strlen($value) >= 4096','tests/run.php'],
     ['ancestor-segment-boundary','src/StoragePath.php',"\$this->value . '/'));","\$this->value));",'tests/run.php'],
     ['selection-intersection','src/DirectoryIterator.php','$copy->selection &= self::DIRECTORIES;','$copy->selection = self::DIRECTORIES;','tests/run.php'],
