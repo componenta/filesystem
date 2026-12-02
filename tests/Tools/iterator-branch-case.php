@@ -54,6 +54,17 @@ function verify(mixed $expected,mixed $actual):void {
 function observedPaths(iterable $entries):array {
     return array_map(static fn($entry)=>$entry->path->value,iterator_to_array($entries,false));
 }
+function collectForeach(iterable $entries):array {
+    $values=[];foreach($entries as $entry)$values[]=$entry;
+    return $values;
+}
+function collectCursor(Generator $cursor):array {
+    $values=[];$cursor->rewind();
+    while($cursor->valid()){
+        $values[]=$cursor->current();$cursor->next();
+    }
+    return $values;
+}
 function checkpoint(string $message):void {echo "CHECKPOINT ".$message."\n";fflush(STDOUT);}
 
 $case=$argv[1]??throw new InvalidArgumentException('Missing case.');
@@ -72,6 +83,14 @@ if(str_starts_with($case,'file-')){
             verify(0,$source->calls);break;
         case 'file-lines':
             verify(["a\n",'b'],iterator_to_array($iterator,false));break;
+        case 'file-explicit-array':
+            verify(["a\n",'b'],iterator_to_array($iterator->getIterator(),false));break;
+        case 'file-foreach':
+            verify(["a\n",'b'],collectForeach($iterator));break;
+        case 'file-explicit-foreach':
+            verify(["a\n",'b'],collectForeach($iterator->getIterator()));break;
+        case 'file-cursor':
+            $g=$iterator->getIterator();verify(["a\n",'b'],collectCursor($g));break;
         case 'file-chunks':
             verify(['ab'],iterator_to_array($iterator->withMode(FileReadMode::Chunks),false));break;
         case 'file-break':
@@ -95,6 +114,14 @@ if(str_starts_with($case,'file-')){
             verify(0,$source->calls);break;
         case 'directory-direct':
             verify(['a','b'],observedPaths($iterator));break;
+        case 'directory-explicit-array':
+            verify(['a','b'],observedPaths($iterator->getIterator()));break;
+        case 'directory-foreach':
+            verify(['a','b'],array_map(static fn($e)=>$e->path->value,collectForeach($iterator)));break;
+        case 'directory-explicit-foreach':
+            verify(['a','b'],array_map(static fn($e)=>$e->path->value,collectForeach($iterator->getIterator())));break;
+        case 'directory-cursor':
+            $g=$iterator->getIterator();verify(['a','b'],array_map(static fn($e)=>$e->path->value,collectCursor($g)));break;
         case 'directory-dfs':
             verify(['a','a/c','b'],observedPaths($iterator->withMode(DirectoryTraversalMode::Recursive)));break;
         case 'directory-bfs':

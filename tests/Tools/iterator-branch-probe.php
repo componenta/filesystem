@@ -23,7 +23,9 @@ try{
     $instrumented['COMPONENTA_COVERAGE_BRANCHES']='1';
     $cases=[
         'file-create','file-unstarted','file-lines','file-chunks','file-break','file-limits',
+        'file-explicit-array','file-foreach','file-explicit-foreach','file-cursor',
         'directory-create','directory-unstarted','directory-direct','directory-dfs',
+        'directory-explicit-array','directory-foreach','directory-explicit-foreach','directory-cursor',
         'directory-bfs','directory-break','directory-zero','directory-scan-limit','directory-filter',
     ];
     $report=['php'=>PHP_VERSION,'xdebug'=>phpversion('xdebug'),'kind'=>'iterator-instrumentation-reproducer','cases'=>[]];
