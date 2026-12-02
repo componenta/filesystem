@@ -85,7 +85,7 @@ try {
         $counts['killed']??0,$counts['survived']??0,$counts['invalid']??0,$counts['inconclusive']??0,count($results));
     $output=$root.'/.coverage';
     if(!is_dir($output)&&!mkdir($output,0700))throw new RuntimeException('Cannot create report directory.');
-    $json=json_encode(['kind'=>'targeted','counts'=>$counts,'mutations'=>$results],JSON_THROW_ON_ERROR|JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES)."\n";
+    $json=json_encode(['kind'=>'targeted','counts'=>$counts,'mutations'=>$results],JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE|JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES)."\n";
     if(file_put_contents($output.'/mutations.json',$json)!==strlen($json))throw new RuntimeException('Cannot write mutation report.');
-    if(($counts['killed']??0)!==count($results))exit(1);
+    if(($counts['killed']??0)!==count($results))throw new RuntimeException('Some targeted mutations were not killed.');
 }finally{$remove($work);}
