@@ -93,8 +93,23 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          tools: composer:v2
-          extensions: xdebug-3.6.0alpha1
+          tools: composer:v2, phpize, php-config
+          coverage: none
+      - uses: actions/checkout@v4
+        with:
+          repository: xdebug/xdebug
+          ref: 653e0443683790877b99e4e7a8adedf84b8e298b
+          path: .ci/xdebug-preview
+          persist-credentials: false
+      - name: Build exact Xdebug preview source
+        working-directory: .ci/xdebug-preview
+        run: |
+          phpize
+          ./configure --enable-xdebug --with-php-config="$(command -v php-config)"
+          make -j2
+          mkdir -p "$RUNNER_TEMP/xdebug-preview-ini"
+          printf 'zend_extension="%s/modules/xdebug.so"\nxdebug.mode=coverage\n' "$PWD" > "$RUNNER_TEMP/xdebug-preview-ini/99-xdebug-preview.ini"
+          printf 'PHP_INI_SCAN_DIR=%s:%s\n' "${PHP_INI_SCAN_DIR:-}" "$RUNNER_TEMP/xdebug-preview-ini" >> "$GITHUB_ENV"
       - name: Confirm exact experimental instrumentation version
         run: |
           php --ri xdebug

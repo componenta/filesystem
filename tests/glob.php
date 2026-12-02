@@ -16,7 +16,7 @@ function checkGlob(string $pattern, string $name, bool $expected): void
     try {
         $actual = BasenameGlob::compile($pattern)->matches($name);
     } catch (Throwable $failure) {
-        throw new RuntimeException('Valid glob unexpectedly threw: '.json_encode([$pattern,$name],JSON_THROW_ON_ERROR),previous:$failure);
+        throw new RuntimeException('Valid glob unexpectedly threw: '.json_encode([$pattern,$name],JSON_THROW_ON_ERROR).' '.$failure::class.': '.$failure->getMessage());
     }
     if ($actual !== $expected) {
         throw new RuntimeException('Unexpected glob match: '.json_encode([$pattern,$name,$expected,$actual],JSON_THROW_ON_ERROR));
@@ -33,6 +33,8 @@ $cases = [
     ['[a:digit:]]','a]',true], ['[a:digit:]]','5]',false],
     ['[[:digit:x]','x',true], ['[[:digit:x]','5',false],
     ['[[:abc]','[',true], ['[[:abc]','a',true], ['[[:abc]','x',false],
+    ['[a]tail[[:','atail[[:',true], ['[a]tail[[:','atail[[:x',false],
+    ['[[:a:', '[[:a:', true], ['[[:a:', 'a', false],
     ['[abc','[abc',true], ['[abc','a',false],
     ['[abc]tail[xyz','atail[xyz',true], ['[abc]tail[xyz','atailx',false],
     ['[]','[]',true], ['[!]','[!]',true],
