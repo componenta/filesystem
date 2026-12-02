@@ -27,5 +27,9 @@ return [
     ['direct-child-root-rejection','src/StoragePath.php','if ($this->isRoot) return false;','/* root guard skipped */','tests/run.php'],
     ['unsupported-directory-entry','src/DirectoryIterator.php','(!$entry instanceof FileInterface && !$entry instanceof DirectoryInterface)','false','tests/run.php'],
     ['breadth-first-pruner','src/DirectoryIterator.php','if ($entry instanceof DirectoryInterface && ($maxDepth === null || $depth < $maxDepth) && $this->mayDescend($entry)) {','if ($entry instanceof DirectoryInterface && ($maxDepth === null || $depth < $maxDepth)) {','tests/run.php'],
-    ['file-iterator-key-normalization','src/FileIterator.php','foreach ($source as $bytes) yield $bytes;','yield from $source;','tests/run.php'],
+    ['file-iterator-key-normalization','src/FileIterator.php','yield $bytes;','yield 99 => $bytes;','tests/run.php'],
+    ['file-source-empty-part','src/FileIterator.php'," || \$bytes === ''",'','tests/run.php'],
+    ['file-source-part-limit','src/FileIterator.php','$length > $maximum','$length > $maximum + 1','tests/run.php'],
+    ['file-source-total-limit','src/FileIterator.php','$length > $remaining','$length > $remaining + 1','tests/run.php'],
+    ['file-source-budget-charge','src/FileIterator.php','$remaining -= $length;','/* aggregate bytes not charged */','tests/run.php'],
 ];

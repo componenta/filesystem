@@ -238,6 +238,57 @@ $readProbe->empty=true;
 same([],iterator_to_array($lineIterator->getIterator()));
 same([],iterator_to_array($chunkIterator->getIterator()));
 same([['lines',2,3],['chunks',2,null]],array_slice($readProbe->calls,-2));
+// Third-party sources can violate iterable PHPDoc contracts or ignore
+// the supplied budget. The facade must not expose invalid or excess values.
+$invalidSource=new class implements FileReadSourceInterface {
+    public array $parts=[];
+    public int $calls=0;
+    public int $closed=0;
+    public ?Throwable $failure=null;
+    private function emit():Generator {
+        ++$this->calls;
+        try {
+            foreach($this->parts as $part) yield 99=>$part;
+            if($this->failure!==null)throw $this->failure;
+        } finally {++$this->closed;}
+    }
+    public function readLines(int $maxLineBytes,?int $maxBytes):iterable {return $this->emit();}
+    public function readChunks(int $chunkSize,?int $maxBytes):iterable {return $this->emit();}
+};
+foreach([FileReadMode::Lines,FileReadMode::Chunks] as $readMode){
+    $configured=(new FileIterator($invalidSource))->withMode($readMode)->withMaxLineBytes(2)->withChunkSize(2)->withMaxBytes(3);
+    $invalidSource->parts=["a\n",'b'];
+    same(["a\n",'b'],collectValues($configured));
+    same(["a\n",'b'],collectValues($configured));
+    foreach([null,false,0,[],new stdClass(),''] as $bad){
+        $invalidSource->parts=['x',$bad];
+        $cursor=$configured->getIterator();
+        $cursor->rewind();same('x',$cursor->current());
+        $before=$invalidSource->closed;
+        fails(InvalidOperationException::class,static fn()=>$cursor->next());
+        same($before+1,$invalidSource->closed);same(false,$cursor->valid());
+    }
+    $invalidSource->parts=['xxx'];
+    fails($readMode===FileReadMode::Lines?\Componenta\Filesystem\Exception\SizeLimitExceededException::class:InvalidOperationException::class,static fn()=>collectValues($configured));
+    $invalidSource->parts=['ab','cd'];
+    $cursor=$configured->getIterator();$cursor->rewind();same('ab',$cursor->current());
+    fails(\Componenta\Filesystem\Exception\SizeLimitExceededException::class,static fn()=>$cursor->next());
+    same(false,$cursor->valid());
+    same(['ab','cd'],collectValues($configured->withMaxBytes(null)));
+    same(['ab','cd'],collectValues($configured->withMaxBytes(4)));
+    fails(\Componenta\Filesystem\Exception\SizeLimitExceededException::class,static fn()=>collectValues($configured->withMaxBytes(0)));
+    $invalidSource->parts=[];same([],collectValues($configured->withMaxBytes(0)));
+    $invalidSource->parts=['x'];$invalidSource->failure=new RuntimeException('source failure');
+    $cursor=$configured->getIterator();$cursor->rewind();same('x',$cursor->current());
+    $actual=null;
+    try{$cursor->next();}catch(Throwable $e){$actual=$e;}
+    same($invalidSource->failure,$actual);
+    $invalidSource->failure=null;
+    $invalidSource->parts=['x','y'];
+    $before=$invalidSource->closed;
+    $cursor=$configured->getIterator();$cursor->rewind();same('x',$cursor->current());unset($cursor);
+    same($before+1,$invalidSource->closed);
+}
 same(1,$fi->withChunkSize(1)->chunkSize);
 same(1,$fi->withMaxLineBytes(1)->maxLineBytes);
 same(0,$fi->withMaxBytes(0)->maxBytes);
