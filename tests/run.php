@@ -70,6 +70,13 @@ fails(InvalidPathException::class, static fn() => (new StoragePath(str_repeat('x
 $class = StoragePath::class;
 fails(InvalidPathException::class, static fn() => unserialize('O:'.strlen($class).':"'.$class.'":1:{s:5:"value";s:4:"../x";}'));
 $source = new Source(); $dir = new Dir($source, $root); $it = $dir->getIterator(); $pending = $it->getIterator(); same(0, $source->calls); unset($pending);
+// Check cursor progress with a bounded number of next() calls before any
+// full collection. A non-progressing traversal must fail an assertion, not
+// exhaust memory or reach the mutation runner's timeout.
+$probe=$it->getIterator();
+$probe->rewind();same(true,$probe->valid());same('a',$probe->current()->path->value);
+$probe->next();same(true,$probe->valid());same('b',$probe->current()->path->value);
+$probe->next();same(false,$probe->valid());unset($probe);
 same(['a','b'], paths($dir));
 $recursive = $it->withMode(Mode::Recursive);
 same(['a','a/c','b'], paths($recursive)); same(['a','b','a/c'], paths($recursive->withOrder(Order::BreadthFirst))); same(['a','b'], paths($recursive->withMaxDepth(1))); same([], paths($recursive->withMaxDepth(0))); same(['a','b'], paths($recursive->withMaxDepth(0)->withMode(Mode::NonRecursive))); same(Mode::NonRecursive, $it->mode);
