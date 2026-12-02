@@ -51,3 +51,18 @@ DirectoryTransfer::copy($sourceDirectory, $destinationDirectory, maxEntries: 100
 A destination implementing `TreeImportableDirectoryInterface` publishes a complete new tree without overwriting existing entries. Empty directories are included. `DirectoryTransfer::move` deletes the source only after successful import; it is not a cross-storage transaction. The caller must exclude concurrent source changes and overlapping storage namespaces. See [the directory transfer contract](docs/contract.md#portable-directory-transfers).
 
 `DirectoryMetadataProviderInterface` provides immutable `DirectoryMetadata` with optional UTC creation, modification and access timestamps. Directory size is not synthesized from native stat sizes.
+
+## Temporary resources
+
+```php
+use Componenta\Filesystem\TemporaryResource;
+
+$temporary = TemporaryResource::createDirectory($storage->root);
+try {
+    $temporary->entry->file('payload')->write('data');
+} finally {
+    $temporary->close();
+}
+```
+
+`createFile` allocates an empty file using conditional creation; `createDirectory` uses the optional `ExclusiveCreatableDirectoryInterface`. Both use cryptographically random names, bounded collision retries and explicit ownership. `close()` removes the file or recursively deletes the directory; `release()` leaves it in place. There is deliberately no destructor cleanup. The caller must exclusively control the temporary path and its ancestors until close/release. See [the temporary resource contract](docs/contract.md#temporary-resources).
