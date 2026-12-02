@@ -32,4 +32,5 @@ jobs:
         with:
           name: line-coverage-8.4
           path: .coverage/lines.json
+          include-hidden-files: true
           if-no-files-found: error

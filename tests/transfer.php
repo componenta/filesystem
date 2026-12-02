@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Componenta\Filesystem\{ConditionalStreamWritableFileInterface, DeletableFileInterface, DirectoryInterface, FileIteratorInterface, FileMetadata, FileTransfer, StoragePath, WriteMode};
+use Componenta\Filesystem\{ConditionalStreamWritableFileInterface, DeletableFileInterface, DirectoryInterface, DirectoryIteratorInterface, DirectoryTransfer, FileInterface, FileIteratorInterface, FileMetadata, FileTransfer, RecursiveDeletableDirectoryInterface, StoragePath, TreeImportableDirectoryInterface, WriteMode};
 use Componenta\Filesystem\Exception\{InvalidOperationException, TransferSourceDeletionException, TransferStreamCleanupException};
 use Psr\Http\Message\StreamInterface;
 
@@ -78,4 +78,56 @@ $s=new ProbeFile();$d=new ProbeFile();$d->writeFailure=new RuntimeException('wri
 $s=new ProbeFile();$d=new ProbeFile();$s->stream->closeFailure=new RuntimeException('close');$e=fails(TransferStreamCleanupException::class,static fn()=>FileTransfer::move($s,$d));same(true,$e->destinationWritten);same(null,$e->operationFailure);same($s->stream->closeFailure,$e->cleanupFailure);same(0,$s->deletes);
 $s=new ProbeFile();$d=new ProbeFile();$s->stream->closeFailure=new RuntimeException('close');$d->writeFailure=new RuntimeException('write');$e=fails(TransferStreamCleanupException::class,static fn()=>FileTransfer::move($s,$d));same(null,$e->destinationWritten);same($d->writeFailure,$e->operationFailure);same($s->stream->closeFailure,$e->cleanupFailure);same(0,$s->deletes);
 $s=new ProbeFile();$d=new ProbeFile();$s->deleteFailure=new RuntimeException('delete');$e=fails(TransferSourceDeletionException::class,static fn()=>FileTransfer::move($s,$d));same($s->deleteFailure,$e->getPrevious());same(1,$s->deletes);same([[$s->stream,WriteMode::Create,null]],$d->writes);
+// Independent orchestration probe: no adapter can accidentally make a bad
+// ordering appear correct by implementing deletion itself inside import.
+final class DirectoryProbe implements TreeImportableDirectoryInterface, RecursiveDeletableDirectoryInterface {
+    public string $name { get => $this->path->basename; }
+    public ?DirectoryInterface $parent { get => null; }
+    public array $imports = [];
+    public int $deletes = 0;
+    public ?Throwable $importFailure = null;
+    public ?Throwable $deleteFailure = null;
+    public bool $imported = false;
+    public ?self $expectedDestination = null;
+    public function __construct(public readonly StoragePath $path) {}
+    public function exists(): bool { throw new LogicException('No precheck'); }
+    public function getIterator(): DirectoryIteratorInterface { throw new LogicException('Destination owns enumeration'); }
+    public function file(string $name): FileInterface { throw new LogicException('Not used'); }
+    public function directory(string $name): DirectoryInterface { throw new LogicException('Not used'); }
+    public function delete(): void { throw new LogicException('Must delete recursively'); }
+    public function deleteRecursively(): void {
+        ++$this->deletes;
+        if ($this->expectedDestination !== null && !$this->expectedDestination->imported) {
+            throw new LogicException('Source deleted before successful import.');
+        }
+        if ($this->deleteFailure !== null) throw $this->deleteFailure;
+    }
+    public function importFrom(DirectoryInterface $source, ?int $maxEntries = null, ?int $maxBytes = null): void {
+        $this->imports[] = [$source, $maxEntries, $maxBytes];
+        if ($this->importFailure !== null) throw $this->importFailure;
+        $this->imported = true;
+    }
+}
+$src=new DirectoryProbe(new StoragePath('src'));
+$dst=new DirectoryProbe(new StoragePath('dst'));
+$root=new DirectoryProbe(new StoragePath());
+$src->expectedDestination=$dst;
+fails(InvalidArgumentException::class,static fn()=>DirectoryTransfer::copy($src,$dst,0));
+fails(InvalidArgumentException::class,static fn()=>DirectoryTransfer::copy($src,$dst,null,-1));
+fails(InvalidOperationException::class,static fn()=>DirectoryTransfer::copy($src,$src));
+fails(InvalidOperationException::class,static fn()=>DirectoryTransfer::copy($src,$root));
+fails(InvalidOperationException::class,static fn()=>DirectoryTransfer::move($root,$dst));
+same([],$dst->imports);same([],$src->imports);same([],$root->imports);same(0,$root->deletes);
+DirectoryTransfer::copy($root,$dst,4,0);
+same([[$root,4,0]],$dst->imports);same(0,$root->deletes);
+DirectoryTransfer::move($src,$dst,17,100);
+same([[$root,4,0],[$src,17,100]],$dst->imports);same(1,$src->deletes);
+$src=new DirectoryProbe(new StoragePath('src'));$dst=new DirectoryProbe(new StoragePath('dst'));
+$src->expectedDestination=$dst;
+$dst->importFailure=new RuntimeException('failed import, possibly after publication');
+same($dst->importFailure,fails(RuntimeException::class,static fn()=>DirectoryTransfer::move($src,$dst)));
+same(0,$src->deletes);
+$dst->importFailure=null;$src->deleteFailure=new RuntimeException('partial deletion');
+$error=fails(TransferSourceDeletionException::class,static fn()=>DirectoryTransfer::move($src,$dst));
+same($src->deleteFailure,$error->getPrevious());same(true,$dst->imported);same(1,$src->deletes);
 printf("PASS transfer orchestration: %d checks\n",$checks);

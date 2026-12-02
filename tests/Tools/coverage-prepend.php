@@ -26,8 +26,12 @@ declare(strict_types=1);
         }
         $record = ['script'=>$script, 'run'=>$run, 'lines'=>$lines];
         $file = $directory.'/'.getmypid().'-'.bin2hex(random_bytes(6)).'.json';
-        if (file_put_contents($file, json_encode($record, JSON_THROW_ON_ERROR)) === false) {
-            throw new RuntimeException('Cannot write coverage shard.');
+        // A worker can be SIGKILLed while writing its shutdown report. Only
+        // atomically published shards belong to the aggregate.
+        $temporary = $file.'.part';
+        $json = json_encode($record, JSON_THROW_ON_ERROR);
+        if (file_put_contents($temporary, $json) !== strlen($json) || !rename($temporary, $file)) {
+            throw new RuntimeException('Cannot publish coverage shard.');
         }
     });
 })();

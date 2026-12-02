@@ -98,5 +98,15 @@ same(['b','b/0','b/empty'],array_map(static fn(array $item)=>$item[0]->value,$pl
 $directoryMetadata = new \Componenta\Filesystem\DirectoryMetadata(new DateTimeImmutable('2026-01-02T03:04:05.123456+05:00'));
 same('2026-01-01 22:04:05.123456 UTC',$directoryMetadata->createdAt->format('Y-m-d H:i:s.u T'));
 same(null,$directoryMetadata->modifiedAt);same(null,$directoryMetadata->accessedAt);
+// A serialized path is untrusted input even when its declared property is typed.
+foreach (['O:'.strlen($class).':"'.$class.'":0:{}','O:'.strlen($class).':"'.$class.'":1:{s:5:"value";i:1;}'] as $invalid) {
+    fails(InvalidPathException::class,static fn()=>unserialize($invalid));
+}
+same('one/файл.txt',(string)$p);
+same(null,(new StoragePath('.env'))->extension);
+same(null,(new StoragePath('file.'))->extension);
+same('gz',(new StoragePath('file.tar.gz'))->extension);
+same($p,$p->join());
+same(false,(new StoragePath('one'))->isAncestorOf(new StoragePath('one-two')));
 if ($checks < 60) throw new RuntimeException('Incomplete suite');
 printf("PASS core: %d checks\n", $checks);
