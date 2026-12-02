@@ -36,7 +36,7 @@ $work=sys_get_temp_dir().'/componenta-auto-mutations-'.bin2hex(random_bytes(12))
 if(!mkdir($work,0700))throw new RuntimeException('Cannot create private workspace.');
 if(!mkdir($work.'/tmp',0700)){rmdir($work);throw new RuntimeException('Cannot isolate test temporary files.');}
 $env=getenv();
-foreach(['COMPONENTA_TEST_AUTOLOAD','COMPONENTA_TEST_FIXTURE','COMPONENTA_TEST_STREAM_FACTORY','COMPONENTA_COVERAGE_ROOT','COMPONENTA_COVERAGE_DIRECTORY','COMPONENTA_COVERAGE_RUN','COMPONENTA_COVERAGE_BRANCHES'] as $name)unset($env[$name]);
+foreach(['COMPONENTA_TEST_AUTOLOAD','COMPONENTA_TEST_FIXTURE','COMPONENTA_TEST_STREAM_FACTORY','COMPONENTA_COVERAGE_ROOT','COMPONENTA_COVERAGE_DIRECTORY','COMPONENTA_COVERAGE_RUN','COMPONENTA_COVERAGE_BRANCHES','COMPONENTA_COVERAGE_FILTER'] as $name)unset($env[$name]);
 $env['XDEBUG_MODE']='off';
 $env['TMPDIR']=$work.'/tmp';
 $run=static function(array $command,string $cwd)use($env,$work):array {

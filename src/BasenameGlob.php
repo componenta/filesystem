@@ -17,8 +17,8 @@ final readonly class BasenameGlob
         $chars = preg_split('//u', $pattern, -1, PREG_SPLIT_NO_EMPTY);
         if ($chars === false) throw new \InvalidArgumentException('Glob pattern must be valid UTF-8.');
         $tokens = [];
-        // Without any closing bracket, every '[' is literal. In particular,
-        // do not scan the remaining suffix again for each malformed opener.
+        // Without a closing bracket or an unsupported class prefix, every
+        // '[' is literal. Avoid rescanning the suffix for each such opener.
         $mayContainClass = str_contains($pattern, ']') || str_contains($pattern, '[.') || str_contains($pattern, '[=');
         for ($i = 0, $count = count($chars); $i < $count; ++$i) {
             $char = $chars[$i];

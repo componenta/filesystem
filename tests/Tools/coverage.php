@@ -37,6 +37,8 @@ try {
     $ini="opcache.enable_cli=0\n".'auto_prepend_file="'.addcslashes($prepend,"\\\"")."\"\n";
     if (file_put_contents($directory.'/99-componenta-coverage.ini',$ini)===false) throw new RuntimeException('Cannot create coverage ini.');
     $environment=getenv();
+    // A caller's diagnostic filter must never narrow a full coverage report.
+    unset($environment['COMPONENTA_COVERAGE_FILTER']);
     $environment['PHP_INI_SCAN_DIR']=(getenv('PHP_INI_SCAN_DIR')===false?'':getenv('PHP_INI_SCAN_DIR')).PATH_SEPARATOR.$directory;
     $environment['XDEBUG_MODE']='coverage';
     $environment['COMPONENTA_COVERAGE_ROOT']=$root;
