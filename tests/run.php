@@ -99,11 +99,13 @@ $source->tree = ['a' => ['a/0','a/empty/'], 'a/empty' => []];
 $plan = \Componenta\Filesystem\DirectoryTreePlan::build(new Dir($source,new StoragePath('a')),new StoragePath('b'),3);
 same(['b','b/0','b/empty'],array_map(static fn(array $item)=>$item[0]->value,$plan));
 $directoryMetadata = new \Componenta\Filesystem\DirectoryMetadata(new DateTimeImmutable('2026-01-02T03:04:05.123456+05:00'));
-same('2026-01-01 22:04:05.123456 UTC',$directoryMetadata->createdAt->format('Y-m-d H:i:s.u T'));
+same('2026-01-01 22:04:05.123456 UTC',$directoryMetadata->createdAt?->format('Y-m-d H:i:s.u T'));
 same(null,$directoryMetadata->modifiedAt);same(null,$directoryMetadata->accessedAt);
 // A serialized path is untrusted input even when its declared property is typed.
 foreach (['O:'.strlen($class).':"'.$class.'":0:{}','O:'.strlen($class).':"'.$class.'":1:{s:5:"value";i:1;}'] as $invalid) {
-    fails(InvalidPathException::class,static fn()=>unserialize($invalid));
+    $actual=null;
+    try{unserialize($invalid);}catch(Throwable $e){$actual=$e::class;}
+    same(InvalidPathException::class,$actual);
 }
 same('one/файл.txt',(string)$p);
 same(null,(new StoragePath('.env'))->extension);

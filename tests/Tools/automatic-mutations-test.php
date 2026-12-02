@@ -31,4 +31,16 @@ $ordered=AutomaticMutations::orderedSuites($suites,['b'=>['src/example.php'=>[1=
 if($ordered!==['d','b','a','c'])throw new RuntimeException('Suite ordering must never omit tests.');
 try{AutomaticMutations::apply('<?php ',$m);throw new LogicException('Expected stale mutation failure.');}
 catch(RuntimeException $e){if(!str_starts_with($e->getMessage(),'Mutation source changed:'))throw $e;}
-printf("PASS automatic mutation generation and exhaustive suite ordering\n");
+foreach([
+    [0,'','passed'],
+    [255,'PHP Fatal error: Uncaught RuntimeException: assertion','killed'],
+    [255,'PHP Fatal error: Uncaught Componenta\Filesystem\Exception\InvalidOperationException: failure','killed'],
+    [255,'PHP Fatal error: Uncaught Error: null dereference','runtime-error'],
+    [255,'PHP Fatal error: Uncaught ErrorException: undefined key','runtime-error'],
+    [124,'PHP Fatal error: Uncaught RuntimeException: earlier output','inconclusive'],
+    [139,'','inconclusive'],
+    [255,'PHP Parse error: syntax error','inconclusive'],
+] as [$exit,$output,$expected]){
+    if(AutomaticMutations::classify($exit,$output)!==$expected)throw new RuntimeException('Invalid mutation outcome classification.');
+}
+printf("PASS automatic mutation generation, exhaustive suite ordering and outcome classification\n");

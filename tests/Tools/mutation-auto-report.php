@@ -25,7 +25,7 @@ $results=[];
 foreach($expected as $mutation){
     $result=$byId[$mutation['id']]??throw new RuntimeException('Missing mutant '.$mutation['id']);
     foreach($mutation as $key=>$value)if($result[$key]!==$value)throw new RuntimeException('Mutant descriptor mismatch.');
-    if(!in_array($result['state'],['killed','survived','invalid','inconclusive'],true))throw new RuntimeException('Unknown mutant outcome.');
+    if(!in_array($result['state'],['killed','runtime-error','survived','invalid','inconclusive'],true))throw new RuntimeException('Unknown mutant outcome.');
     $results[]=$result;
 }
 if(count($byId)!==count($results))throw new RuntimeException('Unexpected mutant result.');
@@ -34,13 +34,15 @@ $killed=$states['killed']??0;$survived=$states['survived']??0;$invalid=$states['
 $valid=count($results)-$invalid;
 if($valid===0)throw new RuntimeException('No valid generated mutants.');
 $ratio=100*$killed/$valid;
-printf("AUTO total: %d generated, %d killed, %d survived, %d invalid, %d inconclusive, %.2f%% conservative kill ratio\n",count($results),$killed,$survived,$invalid,$inconclusive,$ratio);
+$runtimeErrors=$states['runtime-error']??0;
+$observedRejection=100*($killed+$runtimeErrors)/$valid;
+printf("AUTO total: %d generated, %d killed, %d runtime-error, %d survived, %d invalid, %d inconclusive, %.2f%% conservative kill ratio, %.2f%% observed rejection\n",count($results),$killed,$runtimeErrors,$survived,$invalid,$inconclusive,$ratio,$observedRejection);
 foreach($results as $result){
     if($result['state']!=='killed')printf("AUTO review %s %s -> %s: %s\n",$result['id'],$result['before'],$result['after'],$result['state']);
     if($result['state']==='inconclusive')foreach($result['uncertain'] as $issue){
         printf("AUTO uncertain %s %s exit %d: %s\n",$result['id'],$issue['suite'],$issue['exit'],str_replace("\n"," ",$issue['detail']));
     }
 }
-$report=['kind'=>'automatic-token-operators','operators'=>AutomaticMutations::operators(),'inventoryHash'=>$hash,'generated'=>count($results),'counts'=>$states,'conservativeKillRatio'=>$ratio,'results'=>$results];
+$report=['kind'=>'automatic-token-operators','operators'=>AutomaticMutations::operators(),'inventoryHash'=>$hash,'generated'=>count($results),'counts'=>$states,'conservativeKillRatio'=>$ratio,'observedRejectionRatio'=>$observedRejection,'results'=>$results];
 $json=json_encode($report,JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE|JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES)."\n";
 if(file_put_contents($root.'/.coverage/automatic-mutations.json',$json)!==strlen($json))throw new RuntimeException('Cannot save aggregate report.');

@@ -74,7 +74,7 @@ try{
         $original=file_get_contents($path);
         if($original===false)throw new RuntimeException('Cannot read scratch source.');
         $changed=AutomaticMutations::apply($original,$mutation);
-        $state='survived';$detail='';$killer=null;$attempted=0;$uncertain=[];
+        $state='survived';$detail='';$killer=null;$attempted=0;$uncertain=[];$runtimeFailure=null;
         try{
             if(file_put_contents($path,$changed)!==strlen($changed))throw new RuntimeException('Cannot write mutant.');
             [$lint,$log]=$run([PHP_BINARY,'-l',$path],$work);
@@ -85,14 +85,24 @@ try{
                 foreach(AutomaticMutations::orderedSuites($suites,$suiteHits,$mutation)as $suite){
                     ++$attempted;
                     [$status,$log]=$test($suite);
-                    if($status===0)continue;
-                    if($status===255&&preg_match('/(?:PHP )?Fatal error:\s+Uncaught (?:RuntimeException|LogicException|InvalidArgumentException|TypeError|Componenta\\\\[^:\r\n]+):/',$log)===1){
+                    $outcome=AutomaticMutations::classify($status,$log);
+                    if($outcome==='passed')continue;
+                    if($outcome==='killed'){
                         $state='killed';$killer=$suite;$detail=$log;
                         break;
                     }
+                    if($outcome==='runtime-error'){
+                        $runtimeFailure??=['suite'=>$suite,'detail'=>$log];
+                        // Another suite may still provide an explicit rejection.
+                        continue;
+                    }
                     $uncertain[]=['suite'=>$suite,'exit'=>$status,'detail'=>substr($log,0,500)];
                 }
-                if($state!=='killed'&&$uncertain!==[])$state='inconclusive';
+                if($state!=='killed'){
+                    if($runtimeFailure!==null){
+                        $state='runtime-error';$killer=$runtimeFailure['suite'];$detail=$runtimeFailure['detail'];
+                    }elseif($uncertain!==[])$state='inconclusive';
+                }
             }
         }finally{
             if(file_put_contents($path,$original)!==strlen($original))throw new RuntimeException('Cannot restore scratch source.');
@@ -106,5 +116,5 @@ try{
     $json=json_encode($report,JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE|JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES)."\n";
     if(file_put_contents($output.'/auto-mutations-'.$index.'.json',$json)!==strlen($json))throw new RuntimeException('Cannot save shard report.');
     $states=array_count_values(array_column($results,'state'));
-    printf("AUTO shard %d/%d total: %d killed, %d survived, %d invalid, %d inconclusive\n",$index,$count,$states['killed']??0,$states['survived']??0,$states['invalid']??0,$states['inconclusive']??0);
+    printf("AUTO shard %d/%d total: %d killed, %d runtime-error, %d survived, %d invalid, %d inconclusive\n",$index,$count,$states['killed']??0,$states['runtime-error']??0,$states['survived']??0,$states['invalid']??0,$states['inconclusive']??0);
 }finally{$remove($work);}

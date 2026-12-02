@@ -93,6 +93,16 @@ final class AutomaticMutations
         return substr_replace($source,$mutation['after'],$mutation['offset'],strlen($mutation['before']));
     }
 
+    /** Separate observable PHP runtime failure from assertion/domain rejection and infrastructure uncertainty. */
+    public static function classify(int $exit,string $output): string
+    {
+        if($exit===0)return 'passed';
+        if($exit!==255)return 'inconclusive';
+        if(preg_match('/(?:PHP )?Fatal error:\s+Uncaught (?:Error|ErrorException):/',$output)===1)return 'runtime-error';
+        if(preg_match('/(?:PHP )?Fatal error:\s+Uncaught (?:RuntimeException|LogicException|InvalidArgumentException|TypeError|Componenta\\\\[^:\r\n]+):/',$output)===1)return 'killed';
+        return 'inconclusive';
+    }
+
     /** @return list<string> All suites, with observed line/file hits first. */
     public static function orderedSuites(array $suites,array $suiteHits,array $mutation): array
     {
