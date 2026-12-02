@@ -25,6 +25,7 @@
     "scripts": {
         "test": [
             "@php tests/run.php",
+            "@php tests/glob.php",
             "@php tests/transfer.php",
             "@php tests/temporary.php",
             "@php tests/Tools/coverage-report-test.php",

@@ -1,0 +1,144 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Componenta\Filesystem;
+
+use Componenta\Filesystem\Exception\InvalidOperationException;
+
+/** @internal Locale-independent, case-sensitive basename glob over UTF-8 code points. */
+final readonly class BasenameGlob
+{
+    /** @param list<string|\Closure(string): bool> $tokens */
+    private function __construct(private array $tokens) {}
+
+    public static function compile(string $pattern): self
+    {
+        $chars = preg_split('//u', $pattern, -1, PREG_SPLIT_NO_EMPTY);
+        if ($chars === false) throw new \InvalidArgumentException('Glob pattern must be valid UTF-8.');
+        $tokens = [];
+        for ($i = 0, $count = count($chars); $i < $count; ++$i) {
+            $char = $chars[$i];
+            if ($char === '[') {
+                $class = self::characterClass($chars, $i);
+                $tokens[] = $class ?? $char;
+            } elseif ($char !== '*' || ($tokens[count($tokens) - 1] ?? null) !== '*') {
+                $tokens[] = $char;
+            }
+        }
+        return new self($tokens);
+    }
+
+    /**
+     * @param list<string> $chars
+     * @return (\Closure(string): bool)|null
+     */
+    private static function characterClass(array $chars, int &$index): ?\Closure
+    {
+        $i = $index + 1;
+        $negated = in_array($chars[$i] ?? null, ['!', '^'], true);
+        if ($negated) ++$i;
+        /** @var list<string|list<array{string,string}>> $items */
+        $items = [];
+        // A closing bracket is literal when it is the first class member.
+        if (($chars[$i] ?? null) === ']') {
+            $items[] = ']';
+            ++$i;
+        }
+        while (($char = $chars[$i] ?? null) !== null && $char !== ']') {
+            $next = $chars[$i + 1] ?? null;
+            if ($char === '[' && $next === ':') {
+                $name = '';
+                $j = $i + 2;
+                while (isset($chars[$j]) && $chars[$j] !== ':' && $chars[$j] !== ']') {
+                    $name .= $chars[$j++];
+                }
+                if (($chars[$j] ?? null) === ':' && ($chars[$j + 1] ?? null) === ']') {
+                    $items[] = self::namedClass($name);
+                    $i = $j + 2;
+                    continue;
+                }
+            }
+            if ($char === '[' && ($next === '.' || $next === '=')) {
+                throw new \InvalidArgumentException('Locale-dependent collating and equivalence classes are unsupported.');
+            }
+            $items[] = $char;
+            ++$i;
+        }
+        if (($chars[$i] ?? null) !== ']' || $items === []) return null;
+        $ranges = [];
+        for ($j = 0, $count = count($items); $j < $count; ++$j) {
+            $item = $items[$j];
+            if (is_array($item)) {
+                foreach ($item as $range) $ranges[] = $range;
+                continue;
+            }
+            $end = $items[$j + 2] ?? null;
+            if (($items[$j + 1] ?? null) === '-' && is_string($end)) {
+                if (strcmp($item, $end) > 0) throw new \InvalidArgumentException('Descending glob character range.');
+                $ranges[] = [$item, $end];
+                $j += 2;
+            } else {
+                $ranges[] = [$item, $item];
+            }
+        }
+        $index = $i;
+        return static function (string $char) use ($ranges, $negated): bool {
+            foreach ($ranges as [$first, $last]) {
+                // For valid UTF-8, unsigned byte order preserves code-point order.
+                if (strcmp($char, $first) >= 0 && strcmp($char, $last) <= 0) return !$negated;
+            }
+            return $negated;
+        };
+    }
+
+    /** @return list<array{string,string}> ASCII definitions, independent of LC_CTYPE. */
+    private static function namedClass(string $name): array
+    {
+        return match ($name) {
+            'alnum' => [['0','9'],['A','Z'],['a','z']],
+            'alpha' => [['A','Z'],['a','z']],
+            'blank' => [["\t","\t"],[' ',' ']],
+            'cntrl' => [["\x00","\x1f"],["\x7f","\x7f"]],
+            'digit' => [['0','9']],
+            'graph' => [['!','~']],
+            'lower' => [['a','z']],
+            'print' => [[' ','~']],
+            'punct' => [['!','/'],[':','@'],['[',"\x60"],['{','~']],
+            'space' => [["\t","\r"],[' ',' ']],
+            'upper' => [['A','Z']],
+            'xdigit' => [['0','9'],['A','F'],['a','f']],
+            default => throw new \InvalidArgumentException('Unsupported glob character class.'),
+        };
+    }
+
+    public function matches(string $name): bool
+    {
+        $chars = preg_split('//u', $name, -1, PREG_SPLIT_NO_EMPTY);
+        if ($chars === false) throw new InvalidOperationException('Backend yielded an invalid UTF-8 basename.');
+        $length = count($chars);
+        $count = count($this->tokens);
+        $i = $j = 0;
+        $star = $resume = -1;
+        // Only the most recent star needs to be revisited: an earlier match of
+        // a fixed segment always leaves at least as much input for the rest.
+        // No recursive or regular-expression backtracking is used.
+        while ($i < $length) {
+            $token = $this->tokens[$j] ?? null;
+            if ($token === '*') {
+                $star = $j++;
+                $resume = $i;
+            } elseif ($token === '?' || $token === $chars[$i] || ($token instanceof \Closure && $token($chars[$i]))) {
+                ++$i;
+                ++$j;
+            } elseif ($star >= 0) {
+                $j = $star + 1;
+                $i = ++$resume;
+            } else {
+                return false;
+            }
+        }
+        while ($j < $count && $this->tokens[$j] === '*') ++$j;
+        return $j === $count;
+    }
+}

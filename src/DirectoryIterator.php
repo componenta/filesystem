@@ -79,7 +79,8 @@ final class DirectoryIterator implements DirectoryIteratorInterface
         if ($pattern === '' || strlen($pattern) > 4096 || str_contains($pattern, '/') || str_contains($pattern, '\\') || str_contains($pattern, "\0")) {
             throw new \InvalidArgumentException('Expected a nonempty basename glob, not a path.');
         }
-        return $this->filter(static fn(FilesystemEntryInterface $entry): bool => fnmatch($pattern, $entry->name, FNM_NOESCAPE));
+        $glob = BasenameGlob::compile($pattern);
+        return $this->filter(static fn(FilesystemEntryInterface $entry): bool => $glob->matches($entry->name));
     }
     /**
      * @param callable(DirectoryInterface): bool $predicate
