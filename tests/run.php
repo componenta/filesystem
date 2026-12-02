@@ -149,6 +149,31 @@ foreach([Order::DepthFirst,Order::BreadthFirst] as $order){
     $expected=$order===Order::DepthFirst?['a','a/c','b']:['a','b','a/c'];
     same($expected,paths($ordered->withMaxDepth(2)));
 }
+// Check compositional selection, lazy callback ordering and resettable
+// limits for both traversal orders, not only the default DFS.
+$source->tree=[''=>['a/','b'],'a'=>['a/c/','a/f'],'a/c'=>['a/c/g']];
+foreach ([Order::DepthFirst,Order::BreadthFirst] as $order) {
+    $ordered=$it->withMode(Mode::Recursive)->withOrder($order);
+    $expected=$order===Order::DepthFirst?['a','a/c','a/c/g','a/f','b']:['a','b','a/c','a/f','a/c/g'];
+    same($expected,paths($ordered->withMaxDepth(1)->withMaxDepth(null)->withLimit(1)->withLimit(null)->withScanLimit(1)->withScanLimit(null)));
+    fails(InvalidArgumentException::class,static fn()=>$ordered->withLimit(-1));
+    fails(InvalidArgumentException::class,static fn()=>$ordered->withScanLimit(-1));
+    fails(TraversalLimitExceededException::class,static fn()=>paths($ordered->withScanLimit(0)));
+    $calls=$source->calls;
+    same([],paths($ordered->withLimit(0)->withScanLimit(0)));same($calls,$source->calls);
+    $visited=[];
+    $pruned=$ordered->prune(static function(DirectoryInterface $d)use(&$visited):bool{$visited[]='first:'.$d->name;return false;})
+        ->prune(static function(DirectoryInterface $d)use(&$visited):bool{$visited[]='second:'.$d->name;return $d->name==='a';})
+        ->prune(static function(DirectoryInterface $d)use(&$visited):bool{$visited[]='unexpected:'.$d->name;return false;});
+    same(['a','b'],paths($pruned));same(['first:a','second:a'],$visited);
+    $filtered=[];
+    $only=$ordered->files()->filter(static fn(FileInterface $f):bool=>$f->name!=='b')
+        ->filter(static function(FileInterface $f)use(&$filtered):bool{$filtered[]=$f->name;return $f->name==='f';});
+    same(['a/f'],paths($only));same($order===Order::DepthFirst?['g','f']:['f','g'],$filtered);
+}
+$source->tree=[''=>[]];
+same([],paths($it->withScanLimit(0)));
+
 // Deep DFS is iterative and preserves lazy preorder without prefetching a
 // sibling before its preceding directory's subtree. Build only a linear chain
 // plus one sibling at each level, to exercise suspended cursor ownership.
@@ -188,6 +213,31 @@ same(array_slice($preorder,0,3),$visited);
 $source->tree = [''=>['a/','wrong/nested'],'a'=>['a/first']];
 same(['a','a/first'],paths($deep->withLimit(2)));
 fails(InvalidOperationException::class,static fn()=>paths($deep));
+// A file iterator must forward the active limits, preserve independent
+// configuration and normalize sparse/duplicate source keys.
+$readProbe=new class implements FileReadSourceInterface {
+    public array $calls=[];
+    public bool $empty=false;
+    public function readLines(int $maxLineBytes,?int $maxBytes):iterable {
+        $this->calls[]=['lines',$maxLineBytes,$maxBytes];
+        if(!$this->empty){yield 5=>"a\n";yield 5=>'b';}
+    }
+    public function readChunks(int $chunkSize,?int $maxBytes):iterable {
+        $this->calls[]=['chunks',$chunkSize,$maxBytes];
+        if(!$this->empty){yield 99=>'ab';}
+    }
+};
+$lineIterator=(new FileIterator($readProbe))->withMaxLineBytes(2)->withMaxBytes(3);
+$chunkIterator=$lineIterator->withMode(FileReadMode::Chunks)->withChunkSize(2)->withMaxBytes(null);
+$unstarted=$lineIterator->getIterator();same([],$readProbe->calls);unset($unstarted);
+same(["a\n",'b'],iterator_to_array($lineIterator->getIterator()));
+same(['ab'],iterator_to_array($chunkIterator->getIterator()));
+same(["a\n",'b'],iterator_to_array($lineIterator->getIterator()));
+same([['lines',2,3],['chunks',2,null],['lines',2,3]],$readProbe->calls);
+$readProbe->empty=true;
+same([],iterator_to_array($lineIterator->getIterator()));
+same([],iterator_to_array($chunkIterator->getIterator()));
+same([['lines',2,3],['chunks',2,null]],array_slice($readProbe->calls,-2));
 same(1,$fi->withChunkSize(1)->chunkSize);
 same(1,$fi->withMaxLineBytes(1)->maxLineBytes);
 same(0,$fi->withMaxBytes(0)->maxBytes);
@@ -229,7 +279,24 @@ final class RawTree implements DirectoryInterface {
     public function file(string $name):FileInterface{throw new LogicException('Not used');}
     public function directory(string $name):DirectoryInterface{throw new LogicException('Not used');}
 }
+// A backend can implement the base entry contract without identifying a
+// file or directory. It must not be accepted by either traversal or planning.
+$unsupported=new class implements FilesystemEntryInterface {
+    public StoragePath $path { get => new StoragePath('a/unknown'); }
+    public string $name { get => 'unknown'; }
+    public ?DirectoryInterface $parent { get => null; }
+    public function exists():bool{return true;}
+};
+$rawSource=new class($unsupported) implements DirectoryEntrySourceInterface {
+    public function __construct(private readonly FilesystemEntryInterface $entry){}
+    public function entries(StoragePath $path):iterable{yield $this->entry;}
+};
+foreach([Order::DepthFirst,Order::BreadthFirst] as $order){
+    $rawIterator=(new DirectoryIterator($rawSource,new StoragePath('a')))->withOrder($order);
+    fails(InvalidOperationException::class,static fn()=>paths($rawIterator));
+}
 foreach([
+    [$unsupported],
     [new File($source,new StoragePath('a/missing/child'))],
     [new File($source,new StoragePath('a/file')),new File($source,new StoragePath('a/file/child'))],
     [new File($source,new StoragePath('outside'))],
@@ -245,5 +312,16 @@ $emptyDirectoryMetadata=new \Componenta\Filesystem\DirectoryMetadata();
 same(null,$emptyDirectoryMetadata->createdAt);
 same(null,$emptyDirectoryMetadata->modifiedAt);
 same(null,$emptyDirectoryMetadata->accessedAt);
+$modified=new DateTimeImmutable('2026-02-03T04:05:06.987654+03:00');
+$accessed=new DateTimeImmutable('1969-12-31T23:59:59.123456-02:00');
+$observed=new \Componenta\Filesystem\DirectoryMetadata(modifiedAt:$modified,accessedAt:$accessed);
+same(null,$observed->createdAt);
+same('2026-02-03 01:05:06.987654 UTC',$observed->modifiedAt?->format('Y-m-d H:i:s.u T'));
+same('1970-01-01 01:59:59.123456 UTC',$observed->accessedAt?->format('Y-m-d H:i:s.u T'));
+same('',$root->basename);same(null,$root->extension);
+same('file',(new StoragePath('dir/file'))->basename);
+same(null,(new StoragePath('dir/file'))->extension);
+same(true,(new StoragePath('dir'))->isAncestorOf(new StoragePath('dir/file')));
+same(false,(new StoragePath('dir'))->isAncestorOf(new StoragePath('dir')));
 if ($checks < 60) throw new RuntimeException('Incomplete suite');
 printf("PASS core: %d checks\n", $checks);

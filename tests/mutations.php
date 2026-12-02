@@ -25,4 +25,7 @@ return [
     ['depth-first-parent-order','src/DirectoryIterator.php','$stack[$top][2] = true;','$cursor->next();','tests/run.php'],
     ['direct-child-parent-prefix','src/StoragePath.php','&& str_starts_with($this->value, $parent->value);',';','tests/run.php'],
     ['direct-child-root-rejection','src/StoragePath.php','if ($this->isRoot) return false;','/* root guard skipped */','tests/run.php'],
+    ['unsupported-directory-entry','src/DirectoryIterator.php','(!$entry instanceof FileInterface && !$entry instanceof DirectoryInterface)','false','tests/run.php'],
+    ['breadth-first-pruner','src/DirectoryIterator.php','if ($entry instanceof DirectoryInterface && ($maxDepth === null || $depth < $maxDepth) && $this->mayDescend($entry)) {','if ($entry instanceof DirectoryInterface && ($maxDepth === null || $depth < $maxDepth)) {','tests/run.php'],
+    ['file-iterator-key-normalization','src/FileIterator.php','foreach ($source as $bytes) yield $bytes;','yield from $source;','tests/run.php'],
 ];
