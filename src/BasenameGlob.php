@@ -20,10 +20,16 @@ final readonly class BasenameGlob
         // Without a closing bracket or an unsupported class prefix, every
         // '[' is literal. Avoid rescanning the suffix for each such opener.
         $mayContainClass = str_contains($pattern, ']') || str_contains($pattern, '[.') || str_contains($pattern, '[=');
+        // A failed class scan proves that its visited scanner positions
+        // cannot reach a closing bracket or a syntax error. Cache only those
+        // positions, not the characters skipped inside a named class or the
+        // initial literal ']' (a later opener can interpret them differently).
+        /** @var array<int, true> $failedOffsets */
+        $failedOffsets = [];
         for ($i = 0, $count = count($chars); $i < $count; ++$i) {
             $char = $chars[$i];
             if ($char === '[' && $mayContainClass) {
-                $class = self::characterClass($chars, $i);
+                $class = self::characterClass($chars, $i, $failedOffsets);
                 $tokens[] = $class ?? $char;
             } elseif ($char !== '*' || ($tokens[count($tokens) - 1] ?? null) !== '*') {
                 $tokens[] = $char;
@@ -34,9 +40,10 @@ final readonly class BasenameGlob
 
     /**
      * @param list<string> $chars
+     * @param array<int, true> $failedOffsets
      * @return (\Closure(string): bool)|null
      */
-    private static function characterClass(array $chars, int &$index): ?\Closure
+    private static function characterClass(array $chars, int &$index, array &$failedOffsets): ?\Closure
     {
         $i = $index + 1;
         $negated = in_array($chars[$i] ?? null, ['!', '^'], true);
@@ -49,9 +56,12 @@ final readonly class BasenameGlob
             ++$i;
         }
         $length = count($chars);
+        $visited = [];
         for (; $i < $length; ++$i) {
+            if (isset($failedOffsets[$i])) break;
             $char = $chars[$i];
             if ($char === ']') break;
+            $visited[] = $i;
             if ($char === '[') {
                 $next = $chars[$i + 1] ?? null;
                 if ($next === ':') {
@@ -72,7 +82,10 @@ final readonly class BasenameGlob
             }
             $items[] = $char;
         }
-        if (($chars[$i] ?? null) !== ']' || $items === []) return null;
+        if (($chars[$i] ?? null) !== ']' || $items === []) {
+            foreach ($visited as $offset) $failedOffsets[$offset] = true;
+            return null;
+        }
         $ranges = [];
         for ($j = 0, $count = count($items); $j < $count; ++$j) {
             $item = $items[$j];

@@ -48,6 +48,18 @@ $cases = [
     ['[[:digit:][:alpha:]]','7',true], ['[[:digit:][:alpha:]]','z',true],
     ['[[:digit:][:alpha:]]','_',false],
     [str_repeat('[',$stressLength),str_repeat('[',$stressLength),true],
+    // A closing bracket in a consumed prefix must not trigger repeated
+    // scans of an otherwise unclosed suffix.
+    [']'.str_repeat('[',$stressLength-1),']'.str_repeat('[',$stressLength-1),true],
+    ['[a]'.str_repeat('[',$stressLength-3),'a'.str_repeat('[',$stressLength-3),true],
+    // An inner named-class terminator can be consumed by an unsuccessful
+    // outer class. Its own opener must still be parsed independently.
+    [str_repeat('[',$stressLength-9).'[:digit:]',str_repeat('[',$stressLength-9).'d',true],
+    [str_repeat('[',$stressLength-9).'[:digit:]',str_repeat('[',$stressLength-9).':',true],
+    [str_repeat('[',$stressLength-9).'[:digit:]',str_repeat('[',$stressLength-9).'9',false],
+    ['[[[:digit:]','[[d',true],
+    ['[![:digit:]','[!d',true],
+    ['[][:digit:]','[]d',true],
     [str_repeat('[',$stressLength-1).'x',str_repeat('[',$stressLength-1).'y',false],
     ['[[:digit:]]','9',true], ['[[:digit:]]','９',false],
     ['[[:alpha:]_]','_',true], ['[[:alpha:]]','é',false],
@@ -130,7 +142,7 @@ try {
         BasenameGlob::compile('*')->matches("\xff");
         throw new RuntimeException('Invalid UTF-8 basename was accepted.');
     } catch (\Componenta\Filesystem\Exception\InvalidOperationException) {}
-    foreach (["\xff",'[z-a]','[[:unknown:]]','[[.a.]]','[[=a=]]','[[.a.','[[=a='] as $invalid) {
+    foreach (["\xff",'[z-a]','[[:unknown:]]','[[.a.]]','[[=a=]]','[[.a.','[[=a=',str_repeat('[',32).'[:unknown:]',']'.str_repeat('[',32).'[.a.'] as $invalid) {
         try {
             BasenameGlob::compile($invalid);
         } catch (InvalidArgumentException) { continue; }
