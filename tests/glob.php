@@ -82,6 +82,12 @@ $cases = [
     ['[[:xdigit:]]','f',true], ['[[:xdigit:]]','g',false],
     ['','',true], ['','a',false], ['é','é',true], ['é',"e\u{0301}",false],
     ['😀','😀',true], ['[abc','[abc',true], ['[abc','abc',false],
+    ['foo*foo','foo',false], ['foo*foo','foofoo',true],
+    ['é*é','é',false], ['é**é','éé',true], ['😀*😀','😀x😀',true],
+    ['😀*😀','😀',false], ['é*😀','é😀',true], ['é*😀','é😀',false],
+    ['a***b','ab',true], ['a***b','axb',true], ['a***b','axc',false],
+    ['a*é','bé',false], ['*😀','é😀',true], ['😀*','😀é',true],
+    ['a*b*c','acb',false], ['a*b*c','abc',true],
     ['*','',true], ['*a','a',true], ['*a','',false],
     ['*?','é',true], ['*?','',false], ['a*é','aé',true],
     ['a*é','é',false], ['?*?','a',false], ['?*?','ab',true],
@@ -180,7 +186,7 @@ try {
         // Compile while the engine is healthy; a later limit change must not
         // cause an exact literal match to bypass subject admission.
         $literalPairs=[];
-        foreach (['','a','é','😀','[abc'] as $literal) {
+        foreach (['','a','é','😀','[abc','*','**','a*','*é','a**b','😀*😀'] as $literal) {
             $literalPairs[]=[$literal,\Componenta\Filesystem\PreviousBasenameGlob::compile($literal),BasenameGlob::compile($literal)];
         }
         $oldBacktrack=ini_get('pcre.backtrack_limit');
@@ -248,7 +254,7 @@ try {
     checkGlob('*'.$suffix,str_repeat('a',$stressLength),false);
     checkGlob('x*'.$suffix,'y'.str_repeat('a',$stressLength-2).'b',false);
 
-    foreach (['*','abc','é','[abc',''] as $validPattern) {
+    foreach (['*','abc','é','[abc','','a*','*é','a**b','😀*😀'] as $validPattern) {
         try {
             BasenameGlob::compile($validPattern)->matches("\xff");
             throw new RuntimeException('Invalid UTF-8 basename was accepted.');

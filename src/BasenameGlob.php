@@ -15,16 +15,27 @@ final readonly class BasenameGlob
         private int $minimumLength,
         private int $lastStar,
         private ?string $literal,
+        private ?string $literalSuffix = null,
     ) {}
 
     public static function compile(string $pattern): self
     {
         $chars = preg_split('//u', $pattern, -1, PREG_SPLIT_NO_EMPTY);
         if ($chars === false) throw new \InvalidArgumentException('Glob pattern must be valid UTF-8.');
-        // Literal-only patterns need no token array after admission. Keep
-        // preg_split above so invalid UTF-8/PCRE failures retain their meaning.
-        if (strpbrk($pattern, '[*?') === false) {
-            return new self([], count($chars), -1, $pattern);
+        // Literal patterns and a single run of stars between literal
+        // bounds can use native byte comparisons after UTF-8 admission.
+        // Keep preg_split above so compilation failures retain their meaning.
+        if (strpbrk($pattern, '[?') === false) {
+            $first = strpos($pattern, '*');
+            if ($first === false) return new self([], count($chars), -1, $pattern);
+            $after = $first + strspn($pattern, '*', $first);
+            if (strpos($pattern, '*', $after) === false) {
+                $prefix = substr($pattern, 0, $first);
+                $suffix = substr($pattern, $after);
+                // Only this fast path uses a byte rather than code-point
+                // minimum. Disjoint UTF-8 bounds are sufficient for '*'.
+                return new self([], strlen($prefix) + strlen($suffix), -1, $prefix, $suffix);
+            }
         }
         $tokens = [];
         // Without a closing bracket or an unsupported class prefix, every
@@ -188,7 +199,10 @@ final readonly class BasenameGlob
             // exact hit, so a constrained PCRE engine cannot turn a former
             // validation failure into success. Avoid code-point allocation.
             if (preg_match('//u', $name) !== 1) throw new InvalidOperationException('Backend yielded an invalid UTF-8 basename.');
-            return $name === $this->literal;
+            if ($this->literalSuffix === null) return $name === $this->literal;
+            return strlen($name) >= $this->minimumLength
+                && str_starts_with($name, $this->literal)
+                && str_ends_with($name, $this->literalSuffix);
         }
         $chars = preg_split('//u', $name, -1, PREG_SPLIT_NO_EMPTY);
         if ($chars === false) throw new InvalidOperationException('Backend yielded an invalid UTF-8 basename.');
