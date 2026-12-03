@@ -114,7 +114,10 @@ $pathOutcome=static function(string $value):array{
     try{return ['ok',(new StoragePath($value))->value];}
     catch(Throwable $e){return ['error',$e::class,$e->getMessage()];}
 };
-foreach($pathCases as $value){
+$precedenceCases=getenv('COMPONENTA_COVERAGE_BRANCHES')==='1'
+    ?['','a','a/','../a',"/\xff","\0",str_repeat('x',4097)]
+    :$pathCases;
+foreach($precedenceCases as $value){
     $expected=$oldPathAccepts($value)
         ?['ok',$value]
         :['error',InvalidPathException::class,strlen($value)>4096||preg_match('//u',$value)!==1
@@ -123,7 +126,9 @@ foreach($pathCases as $value){
     same($expected,$pathOutcome($value));
 }
 $oldPcreLimit=ini_get('pcre.backtrack_limit');
-if($oldPcreLimit!==false){
+if(getenv('COMPONENTA_COVERAGE_BRANCHES')==='1'){
+    echo "BRANCH PROFILE: PCRE configuration-changing probes run in ordinary/line/mutation suites only\n";
+}elseif($oldPcreLimit!==false){
     try{
         foreach(['0','1','5','100'] as $limit){
             if(ini_set('pcre.backtrack_limit',$limit)===false)continue;
