@@ -107,6 +107,7 @@ foreach($pathCases as $value){
     catch(InvalidPathException){$accepted=false;}
     same($oldPathAccepts($value),$accepted);
 }
+if(getenv('COMPONENTA_COVERAGE_BRANCHES')==='1')echo "BRANCH PROFILE: path error precedence\n";
 // Check failure precedence independently of the production whole-path
 // expression, including malformed UTF-8 mixed with invalid path segments.
 $pathOutcome=static function(string $value):array{
@@ -607,6 +608,7 @@ foreach([Order::DepthFirst,Order::BreadthFirst] as $order){
     same($order===Order::DepthFirst?['a','a/c','a/c/g','a/f','b']:['a','b','a/c','a/f','a/c/g'],paths($replaced));
 }
 
+if(getenv('COMPONENTA_COVERAGE_BRANCHES')==='1')echo "BRANCH PROFILE: direct traversal equivalence\n";
 // Direct-child fast path: both order settings and both ways to request
 // a single level retain source admission, callback order and lazy cleanup.
 require __DIR__.'/Fixtures/PreviousDirectoryIterator.php';
@@ -628,9 +630,13 @@ foreach([Order::DepthFirst,Order::BreadthFirst] as $order){
             if($scenario===1)$iterator=$iterator->withLimit(1);
             if($scenario===2)$iterator=$iterator->withScanLimit(1);
             if($scenario===5)$iterator=$iterator->files()->directories();
+            // Explicitly own and release the generator in both implementations.
+            // Avoid the C-level IteratorAggregate wrapper in Xdebug path mode.
+            $cursor=$iterator->getIterator();
             try{
-                foreach($iterator as $key=>$entry){$keys[]=$key;$observed[]=$entry->path->value;if($scenario===6)break;}
+                foreach($cursor as $key=>$entry){$keys[]=$key;$observed[]=$entry->path->value;if($scenario===6)break;}
             }catch(Throwable $e){$failure=[$e::class,$e->getMessage()];}
+            finally{unset($cursor);}
             return [$observed,$keys,$callbacks,$lifecycleSource->events,$failure];
         };
         for($scenario=0;$scenario<7;++$scenario){
