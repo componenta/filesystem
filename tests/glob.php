@@ -91,6 +91,12 @@ $cases = [
     ['a***b','ab',true], ['a***b','axb',true], ['a***b','axc',false],
     ['a*é','bé',false], ['*😀','é😀',true], ['😀*','😀é',true],
     ['a*b*c','acb',false], ['a*b*c','abc',true],
+    ['*aba*aba*','ababa',false], ['*aba*aba*','abaaba',true],
+    ['a*b*bc','abcx',false], ['a*b*bc','axxbc',false], ['a*b*bc','abbc',true],
+    ['*a*ab','xbab',false], ['*a*ab','xaab',true],
+    ['*é*😀*é','é😀é',true], ['*é*😀*é','😀éé',false],
+    ['0*0*0','000',true], ['0*0*0','00',false],
+    ['a**b***c','abc',true], ['a**b***c','acb',false],
     ['*','',true], ['*a','a',true], ['*a','',false],
     ['*?','é',true], ['*?','',false], ['a*é','aé',true],
     ['a*é','é',false], ['?*?','a',false], ['?*?','ab',true],
@@ -185,11 +191,35 @@ try {
         }
     }
     printf("PASS previous matcher differential: %d cases\n",$differentialCount);
+
+    // Dedicated literal-run differential: construct guaranteed hits and
+    // independent arbitrary names, including overlapping runs and UTF-8.
+    $literalAtoms=['a','b','0','é','😀',']','-'];
+    mt_srand(418691);
+    $literalCases=$branchProfile?100:5000;
+    for ($i=0;$i<$literalCases;++$i) {
+        $parts=[];$name='';
+        for ($j=0,$count=mt_rand(3,8);$j<$count;++$j) {
+            $part='';
+            for ($k=mt_rand(0,5);$k>0;--$k) $part.=$literalAtoms[mt_rand(0,count($literalAtoms)-1)];
+            $parts[]=$part;
+            if ($j!==0) $name.=str_repeat('é',mt_rand(0,3));
+            $name.=$part;
+        }
+        $pattern=implode(str_repeat('*',mt_rand(1,3)),$parts);
+        checkGlob($pattern,$name,true);
+        $other='';
+        for ($j=mt_rand(0,30);$j>0;--$j) $other.=$literalAtoms[mt_rand(0,count($literalAtoms)-1)];
+        $old=\Componenta\Filesystem\PreviousBasenameGlob::compile($pattern);
+        checkGlob($pattern,$other,$old->matches($other));
+    }
+    printf("PASS literal-run differential: %d cases\n",2*$literalCases);
+
     if (!$branchProfile) {
         // Compile while the engine is healthy; a later limit change must not
         // cause an exact literal match to bypass subject admission.
         $literalPairs=[];
-        foreach (['','a','é','😀','[abc','*','**','a*','*é','a**b','😀*😀'] as $literal) {
+        foreach (['','a','é','😀','[abc','*','**','a*','*é','a**b','😀*😀','a*b*c','*é*😀*é'] as $literal) {
             $literalPairs[]=[$literal,\Componenta\Filesystem\PreviousBasenameGlob::compile($literal),BasenameGlob::compile($literal)];
         }
         $oldBacktrack=ini_get('pcre.backtrack_limit');
