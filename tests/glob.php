@@ -10,6 +10,7 @@ set_error_handler(static function (int $severity,string $message,string $file,in
     throw new ErrorException($message,0,$severity,$file,$line);
 });
 require dirname(__DIR__).'/vendor/autoload.php';
+require __DIR__.'/Fixtures/PreviousBasenameGlob.php';
 
 function checkGlob(string $pattern, string $name, bool $expected): void
 {
@@ -79,7 +80,12 @@ $cases = [
     ['[[:space:]]',"\r",true], ['[[:space:]]','x',false],
     ['[[:upper:]]','A',true], ['[[:upper:]]','a',false],
     ['[[:xdigit:]]','f',true], ['[[:xdigit:]]','g',false],
-    ['*','',true], ['a**b*','ab',true], ['a*b*c','abbbbc',true], ['a*b*c','abbbbd',false],
+    ['*','',true], ['*a','a',true], ['*a','',false],
+    ['*?','é',true], ['*?','',false], ['a*é','aé',true],
+    ['a*é','é',false], ['?*?','a',false], ['?*?','ab',true],
+    ['a*[!x]','aé',true], ['a*[!x]','ax',false],
+    ['*a*b','acb',true], ['*a*b','ab',true], ['*a*b','b',false],
+    ['*a*b','acx',false], ['a**b*','ab',true], ['a*b*c','abbbbc',true], ['a*b*c','abbbbd',false],
     ['*ab*ab','abab',true], ['*ab*ab','aba',false], ['*.txt','.txt',true],
     ['*.txt','A.TXT',false], ['[!x]','*',true], ['?','',false],
     [str_repeat('*a',$alternatingCount).'b',str_repeat('a',$alternatingCount),false],
@@ -144,6 +150,36 @@ try {
         }
         checkGlob($pattern,$name,$reachable[count($chars)]);
     }
+    // Compare the optimized matcher to the frozen, pre-optimization
+    // implementation on mixed syntax, including malformed character classes.
+    // Keep this separate from the independent libc and DP oracles above.
+    mt_srand(764321);
+    $atoms=['a','b','é','😀','*','?','[','[!','[]','[a-c]','[[:digit:]]',
+        '[[:unknown:]]','[z-a]','[.','[=','[:digit:]','[!a]','[а-я]',']',':'];
+    $names=['a','b','é','😀','ж','0','9','[',']','*','?','-',':'];
+    $differentialCount=$branchProfile?500:12000;
+    for ($i=0;$i<$differentialCount;++$i) {
+        $pattern='';$name='';
+        for ($j=mt_rand(0,9);$j>0;--$j) $pattern.=$atoms[mt_rand(0,count($atoms)-1)];
+        for ($j=mt_rand(0,12);$j>0;--$j) $name.=$names[mt_rand(0,count($names)-1)];
+        if ($i%29===0) $name.="\xff";
+        if ($i%97===0) $pattern.="\xff";
+        $outcomes=[];
+        foreach ([\Componenta\Filesystem\PreviousBasenameGlob::class,BasenameGlob::class] as $implementation) {
+            try { $outcomes[]=['ok',$implementation::compile($pattern)->matches($name)]; }
+            catch (Throwable $failure) { $outcomes[]=['error',$failure::class,$failure->getMessage()]; }
+        }
+        if ($outcomes[0]!==$outcomes[1]) {
+            throw new RuntimeException('Glob differential mismatch: '.var_export([$pattern,$name,$outcomes],true));
+        }
+    }
+    printf("PASS previous matcher differential: %d cases\n",$differentialCount);
+
+    $suffix=str_repeat('a',$branchProfile?32:1024).'b';
+    checkGlob('*'.$suffix,str_repeat('a',$stressLength-1).'b',true);
+    checkGlob('*'.$suffix,str_repeat('a',$stressLength),false);
+    checkGlob('x*'.$suffix,'y'.str_repeat('a',$stressLength-2).'b',false);
+
     try {
         BasenameGlob::compile('*')->matches("\xff");
         throw new RuntimeException('Invalid UTF-8 basename was accepted.');

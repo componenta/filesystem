@@ -61,12 +61,16 @@ jobs:
 
       - name: Measure core path and iterator primitives
         if: matrix.php == '8.4' && startsWith(github.ref, 'refs/heads/audit/benchmarks-')
-        run: XDEBUG_MODE=off php -d opcache.enable_cli=0 benchmarks/core.php 7
+        run: |
+          XDEBUG_MODE=off php -d opcache.enable_cli=0 benchmarks/core.php 7
+          XDEBUG_MODE=off php -d opcache.enable_cli=0 benchmarks/glob.php
       - uses: actions/upload-artifact@v4
         if: matrix.php == '8.4' && startsWith(github.ref, 'refs/heads/audit/benchmarks-')
         with:
           name: core-primitives-8.4
-          path: .coverage/core-benchmark.json
+          path: |
+            .coverage/core-benchmark.json
+            .coverage/glob-benchmark.json
           include-hidden-files: true
           if-no-files-found: error
 

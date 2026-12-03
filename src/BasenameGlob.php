@@ -10,7 +10,11 @@ use Componenta\Filesystem\Exception\InvalidOperationException;
 final readonly class BasenameGlob
 {
     /** @param list<string|\Closure(string): bool> $tokens */
-    private function __construct(private array $tokens) {}
+    private function __construct(
+        private array $tokens,
+        private int $minimumLength,
+        private int $lastStar,
+    ) {}
 
     public static function compile(string $pattern): self
     {
@@ -35,7 +39,8 @@ final readonly class BasenameGlob
                 $tokens[] = $char;
             }
         }
-        return new self($tokens);
+        $stars = array_keys($tokens, '*', true);
+        return new self($tokens, count($tokens) - count($stars), $stars === [] ? -1 : $stars[count($stars) - 1]);
     }
 
     /**
@@ -138,6 +143,22 @@ final readonly class BasenameGlob
         if ($chars === false) throw new InvalidOperationException('Backend yielded an invalid UTF-8 basename.');
         $length = count($chars);
         $count = count($this->tokens);
+        if ($length < $this->minimumLength) return false;
+        if ($this->lastStar < 0 && $length !== $count) return false;
+
+        // Every token after the final star consumes exactly one code point.
+        // Match that anchored suffix once instead of retrying it from every
+        // preceding input position. The minimum length guarantees that the
+        // suffix cannot overlap the fixed tokens preceding the final star.
+        if ($this->lastStar >= 0) {
+            while ($count > $this->lastStar + 1) {
+                $suffixToken = $this->tokens[--$count];
+                $suffixChar = $chars[--$length];
+                if (!($suffixToken === '?' || $suffixToken === $suffixChar
+                    || ($suffixToken instanceof \Closure && $suffixToken($suffixChar)))) return false;
+            }
+        }
+
         $i = $j = 0;
         $star = $resume = -1;
         // Only the most recent star needs to be revisited: an earlier match of
@@ -146,6 +167,9 @@ final readonly class BasenameGlob
         while ($i < $length) {
             $token = $this->tokens[$j] ?? null;
             if ($token === '*') {
+                // The suffix has already matched. The final star absorbs
+                // all remaining input without further retries.
+                if ($j === $this->lastStar) return true;
                 $star = $j++;
                 $resume = $i;
             } elseif ($token === '?' || $token === $chars[$i] || ($token instanceof \Closure && $token($chars[$i]))) {
