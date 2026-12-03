@@ -121,6 +121,9 @@ final readonly class BasenameGlob
         // Sorting is worthwhile only for larger classes. Coalesce overlaps
         // so both endpoints are ordered and binary search is sound.
         if (count($ranges) >= 16) {
+            // Preserve the cheap hit for the original first interval as
+            // well as bounding the cost of late hits and misses.
+            [$firstStart, $firstEnd] = $ranges[0];
             usort($ranges, static fn(array $a, array $b): int => strcmp($a[0], $b[0]));
             /** @var list<array{string,string}> $merged */
             $merged = [];
@@ -134,7 +137,8 @@ final readonly class BasenameGlob
             }
             $ranges = $merged;
             if (count($ranges) >= 16) {
-                return static function (string $char) use ($ranges, $negated): bool {
+                return static function (string $char) use ($ranges, $negated, $firstStart, $firstEnd): bool {
+                    if (strcmp($char, $firstStart) >= 0 && strcmp($char, $firstEnd) <= 0) return !$negated;
                     $low = 0;
                     $high = count($ranges) - 1;
                     while ($low <= $high) {
