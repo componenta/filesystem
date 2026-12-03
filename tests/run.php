@@ -28,6 +28,9 @@ function fails(string $type, callable $call): void {
 /** Collect identical values in both modes; avoid an Xdebug-only C-level aggregate crash. */
 function collectValues(iterable $entries): array {
     if (getenv('COMPONENTA_COVERAGE_BRANCHES') !== '1') return iterator_to_array($entries, false);
+    // Resolve nested IteratorAggregate wrappers explicitly only in the
+    // diagnostic profile (FileInterface returns a FileIterator aggregate).
+    while ($entries instanceof IteratorAggregate) $entries=$entries->getIterator();
     $values = [];
     foreach ($entries as $value) $values[] = $value;
     return $values;
@@ -142,6 +145,7 @@ if(getenv('COMPONENTA_COVERAGE_BRANCHES')==='1'){
         }
     }finally{ini_set('pcre.backtrack_limit',$oldPcreLimit);}
 }
+if(getenv('COMPONENTA_COVERAGE_BRANCHES')==='1')echo "BRANCH PROFILE: join\n";
 // Compare joined paths to the previous two-stage grammar, including the
 // segment-local restrictions that full-path validation cannot recover.
 $joinCases=[[],[''],['a/b'],['.'],['..'],['a',''],['a','b/c'],['é','😀'],['...','0'],
@@ -175,6 +179,7 @@ same(4096, strlen((new StoragePath(str_repeat('x',4094)))->join('y')->value));
 fails(InvalidPathException::class, static fn() => (new StoragePath(str_repeat('x',4095)))->join('y'));
 $class = StoragePath::class;
 fails(InvalidPathException::class, static fn() => unserialize('O:'.strlen($class).':"'.$class.'":1:{s:5:"value";s:4:"../x";}'));
+if(getenv('COMPONENTA_COVERAGE_BRANCHES')==='1')echo "BRANCH PROFILE: directory traversal\n";
 $source = new Source(); $dir = new Dir($source, $root); $it = $dir->getIterator(); $pending = $it->getIterator(); same(0, $source->calls); unset($pending);
 // Check cursor progress with a bounded number of next() calls before any
 // full collection. A non-progressing traversal must fail an assertion, not
@@ -192,8 +197,10 @@ same(['a/c','b'], paths($recursive->files()->filter(static function (FileInterfa
 same([], paths($recursive->withLimit(0))); same(['a/c'], paths($recursive->files()->withLimit(1)->withScanLimit(2))); fails(TraversalLimitExceededException::class, static fn() => paths($recursive->files()->withLimit(1)->withScanLimit(1))); fails(TraversalLimitExceededException::class, static fn() => paths($recursive->withScanLimit(2))); same(paths($recursive), paths($recursive->withScanLimit(3)));
 fails(InvalidArgumentException::class, static fn() => $recursive->matching('a/*')); fails(InvalidArgumentException::class, static fn() => $recursive->withMaxDepth(-1));
 $source->tree[''] = ['a/b']; fails(InvalidOperationException::class, static fn() => paths($it));
+if(getenv('COMPONENTA_COVERAGE_BRANCHES')==='1')echo "BRANCH PROFILE: file iterator\n";
 $file = $dir->file('b'); $fi = $file->getIterator(); $before = $source->calls; $pending = $fi->getIterator(); same($before, $source->calls);
 same([0=>"a\n",1=>'b'], iterator_to_array($pending)); same(["a\n",'b'], collectValues($file)); same(['ab'], collectValues($fi->withMode(FileReadMode::Chunks))); same(FileReadMode::Lines,$fi->mode); same(65536,$fi->chunkSize); same(2,$fi->withChunkSize(2)->chunkSize); fails(InvalidArgumentException::class,static fn()=>$fi->withChunkSize(0)); fails(InvalidArgumentException::class,static fn()=>$fi->withMaxBytes(-1)); fails(InvalidArgumentException::class,static fn()=>$fi->withMaxLineBytes(0));
+if(getenv('COMPONENTA_COVERAGE_BRANCHES')==='1')echo "BRANCH PROFILE: directory import plan\n";
 // A portable plan includes the destination root and every logical descendant.
 $source->tree = ['' => ['a/', '0'], 'a' => ['a/c']];
 $plan = \Componenta\Filesystem\DirectoryTreePlan::build($dir, new StoragePath('target'), 4);
@@ -532,6 +539,7 @@ same(false,(new StoragePath('dir'))->isAncestorOf(new StoragePath('dir')));
 // Resource lifecycle and failure timing for an independent lazy source.
 // A callback or backend failure must unwind every suspended child cursor,
 // including the explicit DFS stack; no sibling may be read speculatively.
+if(getenv('COMPONENTA_COVERAGE_BRANCHES')==='1')echo "BRANCH PROFILE: cursor lifecycle\n";
 $lifecycleSource=new class($source) implements DirectoryEntrySourceInterface {
     public array $events=[];
     public array $tree=[''=>['a/','b'],'a'=>['a/c/','a/f'],'a/c'=>['a/c/g']];
@@ -590,7 +598,8 @@ foreach([Order::DepthFirst,Order::BreadthFirst] as $order){
     $lifecycleSource->events=[];
     $lifecycleSource->failPath='a/c';$lifecycleSource->failure=new RuntimeException('late source failure');
     $observed=[];$actual=null;
-    try{foreach($ordered as $entry)$observed[]=$entry->path->value;}catch(Throwable $e){$actual=$e;}
+    $orderedCursor=$ordered->getIterator();
+    try{foreach($orderedCursor as $entry)$observed[]=$entry->path->value;}catch(Throwable $e){$actual=$e;}finally{unset($orderedCursor);}
     same($lifecycleSource->failure,$actual);
     same($order===Order::DepthFirst?['a','a/c','a/c/g']:['a','b','a/c','a/f','a/c/g'],$observed);
     same([['','a','a/c'],['','a','a/c']],$balance());
