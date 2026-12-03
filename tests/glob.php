@@ -294,6 +294,59 @@ try {
         foreach ([0x400,0x401,0x402,0x420,0x430,0x500,0x700] as $n) checkGlob($pattern,$cp($n),!$negated);
         foreach ([0x3ff,0x431,0x501,0x702] as $n) checkGlob($pattern,$cp($n),$negated);
     }
+    // Independent scalar-value oracle across all UTF-8 byte lengths.
+    // In particular, test the scalar gap around surrogates, noncharacters,
+    // the supplementary planes and the maximum Unicode scalar.
+    $scalar=static function(int $n):string{
+        if($n<0||$n>0x10ffff||($n>=0xd800&&$n<=0xdfff))throw new LogicException('Invalid scalar fixture.');
+        if($n<0x80)return chr($n);
+        if($n<0x800)return chr(0xc0|($n>>6)).chr(0x80|($n&63));
+        if($n<0x10000)return chr(0xe0|($n>>12)).chr(0x80|(($n>>6)&63)).chr(0x80|($n&63));
+        return chr(0xf0|($n>>18)).chr(0x80|(($n>>12)&63)).chr(0x80|(($n>>6)&63)).chr(0x80|($n&63));
+    };
+    $intervals=[
+        [0x21,0x24],[0x30,0x39],[0x41,0x5a],[0x61,0x7a],[0x7e,0x81],
+        [0xa0,0xa5],[0x400,0x405],[0x7fe,0x801],[0x900,0x905],
+        [0x20ac,0x20ad],[0xd7fe,0xe001],[0xe100,0xe102],[0xfffe,0x10001],
+        [0x10400,0x10405],[0x1f600,0x1f605],[0x20000,0x20005],
+        [0x10fffd,0x10ffff],
+    ];
+    $classBody='';$probeScalars=[];
+    foreach(array_reverse($intervals) as [$lo,$hi]){
+        $classBody.=$scalar($lo).'-'.$scalar($hi);
+        array_push($probeScalars,$lo-1,$lo,$lo+1,$hi-1,$hi,$hi+1);
+    }
+    mt_srand(812490);
+    for($i=0;$i<($branchProfile?100:2000);++$i)$probeScalars[]=mt_rand(0,0x10ffff);
+    $scalarChecks=0;
+    foreach([false,true] as $negated){
+        $pattern='['.($negated?'!':'').$classBody.']';
+        $current=BasenameGlob::compile($pattern);
+        $previous=\Componenta\Filesystem\PreviousBasenameGlob::compile($pattern);
+        foreach($probeScalars as $n){
+            if($n<0||$n>0x10ffff||($n>=0xd800&&$n<=0xdfff))continue;
+            $inside=false;
+            foreach($intervals as [$lo,$hi]){
+                if($n>=$lo&&$n<=$hi){$inside=true;break;}
+            }
+            $char=$scalar($n);$expected=$inside!==$negated;
+            if($current->matches($char)!==$expected||$previous->matches($char)!==$expected){
+                throw new RuntimeException('Cross-plane range mismatch at U+'.dechex($n));
+            }
+            ++$scalarChecks;
+        }
+    }
+    // Invalid byte sequences must be rejected before all matching shortcuts.
+    foreach(["\xc0\x80","\xe0\x80\x80","\xed\xa0\x80","\xf4\x90\x80\x80","\xf5\x80\x80\x80","\xf0\x9f","\x80"] as $invalidBytes){
+        foreach(['a','*','a*','*a*b','*?x','[a-z]'] as $pattern){
+            try{
+                BasenameGlob::compile($pattern)->matches('a'.$invalidBytes.'b');
+                throw new RuntimeException('Invalid UTF-8 was accepted by '.$pattern);
+            }catch(\Componenta\Filesystem\Exception\InvalidOperationException){}
+        }
+    }
+    printf("PASS cross-plane glob scalar oracle: %d checks\n",$scalarChecks);
+
     // A large class consisting of overlapping intervals collapses to a
     // small linear search, not an empty set or a truncated interval.
     $overlap='['.str_repeat('c-h',20).'a-dg-z]';
