@@ -21,6 +21,11 @@ final readonly class BasenameGlob
     {
         $chars = preg_split('//u', $pattern, -1, PREG_SPLIT_NO_EMPTY);
         if ($chars === false) throw new \InvalidArgumentException('Glob pattern must be valid UTF-8.');
+        // Literal-only patterns need no token array after admission. Keep
+        // preg_split above so invalid UTF-8/PCRE failures retain their meaning.
+        if (strpbrk($pattern, '[*?') === false) {
+            return new self([], count($chars), -1, $pattern);
+        }
         $tokens = [];
         // Without a closing bracket or an unsupported class prefix, every
         // '[' is literal. Avoid rescanning the suffix for each such opener.
@@ -113,6 +118,35 @@ final readonly class BasenameGlob
             }
         }
         $index = $i;
+        // Sorting is worthwhile only for larger classes. Coalesce overlaps
+        // so both endpoints are ordered and binary search is sound.
+        if (count($ranges) >= 16) {
+            usort($ranges, static fn(array $a, array $b): int => strcmp($a[0], $b[0]));
+            $merged = [];
+            foreach ($ranges as [$first, $last]) {
+                $tail = count($merged) - 1;
+                if ($tail >= 0 && strcmp($first, $merged[$tail][1]) <= 0) {
+                    if (strcmp($last, $merged[$tail][1]) > 0) $merged[$tail][1] = $last;
+                } else {
+                    $merged[] = [$first, $last];
+                }
+            }
+            $ranges = $merged;
+            if (count($ranges) >= 16) {
+                return static function (string $char) use ($ranges, $negated): bool {
+                    $low = 0;
+                    $high = count($ranges) - 1;
+                    while ($low <= $high) {
+                        $mid = $low + intdiv($high - $low, 2);
+                        [$first, $last] = $ranges[$mid];
+                        if (strcmp($char, $first) < 0) $high = $mid - 1;
+                        elseif (strcmp($char, $last) > 0) $low = $mid + 1;
+                        else return !$negated;
+                    }
+                    return $negated;
+                };
+            }
+        }
         return static function (string $char) use ($ranges, $negated): bool {
             foreach ($ranges as [$first, $last]) {
                 // For valid UTF-8, unsigned byte order preserves code-point order.

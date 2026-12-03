@@ -210,6 +210,39 @@ try {
         echo "BRANCH PROFILE: PCRE configuration-changing probes run in ordinary/line/mutation suites only\n";
     }
 
+    // Large classes exercise unordered overlapping ranges, singleton gaps,
+    // duplicates and negation independently of the frozen implementation.
+    $cp=static fn(int $n):string=>json_decode(sprintf('"\\u%04x"',$n),true,512,JSON_THROW_ON_ERROR);
+    $pieces=[];$allowed=[];
+    for ($i=0;$i<128;++$i) {
+        $n=0x0400+4*$i;
+        $pieces[]=$cp($n).'-'.$cp($n+1);
+        $allowed[$cp($n)]=true;$allowed[$cp($n+1)]=true;
+        if ($i%3===0) $pieces[]=$cp($n).'-'.$cp($n+2);
+        if ($i%3===0) $allowed[$cp($n+2)]=true;
+    }
+    $body=implode('',array_reverse($pieces)).implode('',array_slice($pieces,0,12));
+    foreach ([false,true] as $negated) {
+        $pattern='['.($negated?'!':'').$body.']';
+        $compiled=BasenameGlob::compile($pattern);
+        $previousGlob=\Componenta\Filesystem\PreviousBasenameGlob::compile($pattern);
+        for ($n=0x03ff;$n<=0x0601;++$n) {
+            $char=$cp($n);
+            $expected=isset($allowed[$char])!==$negated;
+            if ($compiled->matches($char)!==$expected || $previousGlob->matches($char)!==$expected) {
+                throw new RuntimeException('Large class membership mismatch at U+'.dechex($n));
+            }
+        }
+        foreach (['0','a','😀'] as $char) checkGlob($pattern,$char,$negated);
+    }
+    // A large class consisting of overlapping intervals collapses to a
+    // small linear search, not an empty set or a truncated interval.
+    $overlap='['.str_repeat('c-h',20).'a-dg-z]';
+    foreach (['a','b','c','h','z'] as $char) checkGlob($overlap,$char,true);
+    foreach (['0','A','é'] as $char) checkGlob($overlap,$char,false);
+    checkGlob('['.str_repeat('a',32).']','a',true);
+    checkGlob('['.str_repeat('a',32).']','b',false);
+
     $suffix=str_repeat('a',$branchProfile?32:1024).'b';
     checkGlob('*'.$suffix,str_repeat('a',$stressLength-1).'b',true);
     checkGlob('*'.$suffix,str_repeat('a',$stressLength),false);

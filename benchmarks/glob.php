@@ -8,7 +8,14 @@ require dirname(__DIR__).'/vendor/autoload.php';
 require dirname(__DIR__).'/tests/Fixtures/PreviousBasenameGlob.php';
 
 $repetitions=7;
+$cp=static fn(int $n):string=>json_decode(sprintf('"\\u%04x"',$n),true,512,JSON_THROW_ON_ERROR);
+$pieces=[];
+for($i=0;$i<256;++$i)$pieces[]=$cp(0x0400+3*$i).'-'.$cp(0x0401+3*$i);
+$large='['.implode('',array_reverse($pieces)).']';
 $cases=[
+    'class.large.first'=>[$large,$cp(0x06fd),true,20000],
+    'class.large.last'=>[$large,$cp(0x0400),true,20000],
+    'class.large.miss'=>[$large,$cp(0x0402),false,20000],
     'extension'=>['*.txt','report.txt',true,30000],
     'literal'=>['report.txt','report.txt',true,30000],
     'literal.miss'=>['report.txt','report.png',false,30000],
