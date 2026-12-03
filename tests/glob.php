@@ -37,6 +37,10 @@ checkGlob('*?x','éx',true);
 checkGlob('*?x','éy',false);
 checkGlob('*[a]x','ax',true);
 checkGlob('*[a]x','ay',false);
+// Check the smallest indexed-class compilation via the public outcome
+// assertion before the larger oracle. An out-of-bounds scan must produce
+// a test failure rather than an unclassified warning from setup.
+checkGlob('['.str_repeat('a',16).']','a',true);
 
 // Only scale repetitive stress patterns during opcode instrumentation.
 // Exact public pattern-length boundary tests remain in tests/run.php.
