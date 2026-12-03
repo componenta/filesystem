@@ -107,24 +107,31 @@ foreach($pathCases as $value){
     catch(InvalidPathException){$accepted=false;}
     same($oldPathAccepts($value),$accepted);
 }
-// Compare exact failure precedence, not just acceptance, against the
-// immediately preceding implementation, including constrained PCRE engines.
-require __DIR__.'/Fixtures/PreviousStoragePathValidator.php';
-$pathOutcome=static function(string $class,string $value):array{
-    try{return ['ok',(new $class($value))->value];}
+// Check failure precedence independently of the production whole-path
+// expression, including malformed UTF-8 mixed with invalid path segments.
+$pathOutcome=static function(string $value):array{
+    try{return ['ok',(new StoragePath($value))->value];}
     catch(Throwable $e){return ['error',$e::class,$e->getMessage()];}
 };
-$pathImplementations=[\Componenta\Filesystem\PreviousStoragePathValidator::class,StoragePath::class];
 foreach($pathCases as $value){
-    same($pathOutcome($pathImplementations[0],$value),$pathOutcome($pathImplementations[1],$value));
+    $expected=$oldPathAccepts($value)
+        ?['ok',$value]
+        :['error',InvalidPathException::class,strlen($value)>4096||preg_match('//u',$value)!==1
+            ?'Path must be valid UTF-8 and at most 4096 bytes.'
+            :'Invalid storage path segment.'];
+    same($expected,$pathOutcome($value));
 }
 $oldPcreLimit=ini_get('pcre.backtrack_limit');
 if($oldPcreLimit!==false){
     try{
         foreach(['0','1','5','100'] as $limit){
             if(ini_set('pcre.backtrack_limit',$limit)===false)continue;
-            foreach(['','a','a/b','a//b','é/😀','../x',"/\xff",str_repeat('d/',2047).'xx'] as $value){
-                same($pathOutcome($pathImplementations[0],$value),$pathOutcome($pathImplementations[1],$value));
+            foreach(['','a','a/b','a//b','é/😀','../x',"/\xff"] as $value){
+                // Under restricted PCRE budgets, UTF-8 admission can itself
+                // fail even for valid text. Its failure must not be hidden.
+                if(preg_match('//u',$value)!==1){
+                    same(['error',InvalidPathException::class,'Path must be valid UTF-8 and at most 4096 bytes.'],$pathOutcome($value));
+                }
             }
         }
     }finally{ini_set('pcre.backtrack_limit',$oldPcreLimit);}

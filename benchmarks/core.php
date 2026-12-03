@@ -6,7 +6,6 @@ use Componenta\Filesystem\{FileIterator,FileReadMode,FileReadSourceInterface,Sto
 use Componenta\Filesystem\Exception\InvalidPathException;
 
 require dirname(__DIR__).'/vendor/autoload.php';
-require dirname(__DIR__).'/tests/Fixtures/PreviousStoragePathValidator.php';
 
 /** Exact pre-optimization construction algorithm, kept only as a benchmark baseline. */
 final class PreviousStoragePath
@@ -135,12 +134,18 @@ foreach([1,16,80,512] as $depth){
     for($i=0;$i<128;++$i)$values[]=str_repeat('d/',$depth-1).'é-'.$i;
     $rounds=100;
     $expected=$rounds*array_sum(array_map(strlen(...),$values));
-    foreach(['previous'=>PreviousStoragePath::class,'wholePath'=>\Componenta\Filesystem\PreviousStoragePathValidator::class,'current'=>StoragePath::class] as $variant=>$class){
-        $run=static function()use($values,$rounds,$class):int{
-            $bytes=0;
-            for($i=0;$i<$rounds;++$i)foreach($values as $value)$bytes+=strlen((new $class($value))->value);
-            return $bytes;
-        };
+    foreach(['previous','current'] as $variant){
+        $run=$variant==='previous'
+            ?static function()use($values,$rounds):int{
+                $bytes=0;
+                for($i=0;$i<$rounds;++$i)foreach($values as $value)$bytes+=strlen((new PreviousStoragePath($value))->value);
+                return $bytes;
+            }
+            :static function()use($values,$rounds):int{
+                $bytes=0;
+                for($i=0;$i<$rounds;++$i)foreach($values as $value)$bytes+=strlen((new StoragePath($value))->value);
+                return $bytes;
+            };
         $cases["path.$variant.depth$depth"]=['operations'=>count($values)*$rounds,'expected'=>$expected,'run'=>$run];
     }
 }
@@ -150,7 +155,7 @@ foreach([1,16,80,512] as $depth){
     $rounds=100;
     $prefix=$base===''?'':$base.'/';
     $expected=$rounds*array_sum(array_map(static fn(string $name):int=>strlen($prefix.$name),$values));
-    foreach(['previous'=>new PreviousStoragePath($base),'wholePath'=>new \Componenta\Filesystem\PreviousStoragePathValidator($base),'current'=>new StoragePath($base)] as $variant=>$parent){
+    foreach(['previous'=>new PreviousStoragePath($base),'current'=>new StoragePath($base)] as $variant=>$parent){
         $cases["join.$variant.depth$depth"]=[
             'operations'=>count($values)*$rounds,'expected'=>$expected,
             'run'=>static function()use($parent,$values,$rounds):int{

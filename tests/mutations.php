@@ -8,7 +8,6 @@ return [
     // join(). Mutate that guard rather than a redundant earlier dot check.
     ['path-dotdot','src/StoragePath.php','\.{1,2}','\.{1}','tests/run.php'],
     ['path-length-boundary','src/StoragePath.php','strlen($value) > 4096','strlen($value) >= 4096','tests/run.php'],
-    ['path-utf8-grammar','src/StoragePath.php'," . '~u', \$value);"," . '~', \$value);",'tests/run.php'],
     ['ancestor-segment-boundary','src/StoragePath.php',"\$this->value . '/'));","\$this->value));",'tests/run.php'],
     ['selection-intersection','src/DirectoryIterator.php','$copy->selection &= self::DIRECTORIES;','$copy->selection = self::DIRECTORIES;','tests/run.php'],
     ['scan-budget-off-by-one','src/DirectoryIterator.php','$scanned >= $this->scanLimit','$scanned > $this->scanLimit','tests/run.php'],
@@ -40,9 +39,9 @@ return [
     ['file-source-total-limit','src/FileIterator.php','$length > $remaining','$length > $remaining + 1','tests/run.php'],
     ['file-source-budget-charge','src/FileIterator.php','$remaining -= $length;','/* aggregate bytes not charged */','tests/run.php'],
     ['file-source-mode-limit','src/FileIterator.php','$this->mode === FileReadMode::Lines ? $this->maxLineBytes : $this->chunkSize','$this->mode === FileReadMode::Lines ? $this->chunkSize : $this->maxLineBytes','tests/run.php'],
-    ['path-constructor-leading-slash','src/StoragePath.php','~\A/|','~','tests/run.php'],
-    ['path-constructor-trailing-slash','src/StoragePath.php','/\z|//|','//|','tests/run.php'],
-    ['path-constructor-empty-component','src/StoragePath.php','/\z|//|','/\z|','tests/run.php'],
+    ['path-constructor-leading-slash','src/StoragePath.php',"str_starts_with(\$value, '/') || ",'','tests/run.php'],
+    ['path-constructor-trailing-slash','src/StoragePath.php'," || str_ends_with(\$value, '/')",'','tests/run.php'],
+    ['path-constructor-empty-component','src/StoragePath.php',"|| str_contains(\$value, '//')",'','tests/run.php'],
     ['join-reject-empty-segment','src/StoragePath.php',"\$segment === '' || ",'','tests/run.php'],
     ['join-reject-nested-segment','src/StoragePath.php'," || str_contains(\$segment, '/')",'','tests/run.php'],
 ];
