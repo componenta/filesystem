@@ -29,6 +29,7 @@ return [
     ['glob-anchored-suffix','src/BasenameGlob.php','$suffixToken === $suffixChar','false','tests/glob.php'],
     ['glob-suffix-final-star','src/BasenameGlob.php','if ($j === $this->lastStar) return true;','if ($j === $this->lastStar) return false;','tests/glob.php'],
     ['glob-literal-bounds-minimum','src/BasenameGlob.php','strlen($name) >= $this->minimumLength','true','tests/glob.php'],
+    ['glob-multi-run-validation','src/BasenameGlob.php',"if (preg_match('//u', \$name) !== 1) {","if (false) {",'tests/glob.php'],
     ['glob-literal-run-order','src/BasenameGlob.php','strpos($name, $segment, $offset)','strpos($name, $segment)','tests/glob.php'],
     ['glob-literal-run-suffix-overlap','src/BasenameGlob.php','if ($offset > $end) return false;','/* overlapping suffix allowed */','tests/glob.php'],
     ['glob-literal-bounds-suffix','src/BasenameGlob.php','&& str_ends_with($name, $this->literalSuffix)','/* omit suffix check */','tests/glob.php'],
