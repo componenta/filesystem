@@ -29,6 +29,9 @@ function checkGlob(string $pattern, string $name, bool $expected): void
 // later literal pattern and leaving the mutation result inconclusive.
 checkGlob('*','x',true);
 checkGlob('*','é',true);
+// A literal-bound fast path no longer exercises the generic star branch.
+// Use a question-mark suffix so a reversed wildcard test fails immediately.
+checkGlob('*?','xy',true);
 
 // Only scale repetitive stress patterns during opcode instrumentation.
 // Exact public pattern-length boundary tests remain in tests/run.php.
@@ -240,6 +243,17 @@ try {
             }
         }
         foreach (['0','a','😀'] as $char) checkGlob($pattern,$char,$negated);
+    }
+    // The sorted first interval contains a later, smaller interval.
+    // Leaving the latter unmerged would break endpoint monotonicity and
+    // can make binary search miss a character inside the broad interval.
+    $nested=$cp(0x700).'-'.$cp(0x701).$cp(0x400).'-'.$cp(0x430)
+        .$cp(0x401).'-'.$cp(0x402);
+    for ($i=0;$i<20;++$i) $nested.=$cp(0x500+3*$i);
+    foreach ([false,true] as $negated) {
+        $pattern='['.($negated?'!':'').$nested.']';
+        foreach ([0x400,0x401,0x402,0x420,0x430,0x500,0x700] as $n) checkGlob($pattern,$cp($n),!$negated);
+        foreach ([0x3ff,0x431,0x501,0x702] as $n) checkGlob($pattern,$cp($n),$negated);
     }
     // A large class consisting of overlapping intervals collapses to a
     // small linear search, not an empty set or a truncated interval.

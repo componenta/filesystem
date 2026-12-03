@@ -137,10 +137,11 @@ final readonly class BasenameGlob
             [$firstStart, $firstEnd] = $ranges[0];
             usort($ranges, static fn(array $a, array $b): int => strcmp($a[0], $b[0]));
             /** @var list<array{string,string}> $merged */
-            $merged = [];
-            foreach ($ranges as [$first, $last]) {
+            $merged = [$ranges[0]];
+            for ($k = 1, $rangeCount = count($ranges); $k < $rangeCount; ++$k) {
+                [$first, $last] = $ranges[$k];
                 $tail = count($merged) - 1;
-                if ($tail >= 0 && strcmp($first, $merged[$tail][1]) <= 0) {
+                if (strcmp($first, $merged[$tail][1]) <= 0) {
                     if (strcmp($last, $merged[$tail][1]) > 0) $merged[$tail] = [$merged[$tail][0], $last];
                 } else {
                     $merged[] = [$first, $last];
