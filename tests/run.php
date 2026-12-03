@@ -184,12 +184,18 @@ $source = new Source(); $dir = new Dir($source, $root); $it = $dir->getIterator(
 // Check cursor progress with a bounded number of next() calls before any
 // full collection. A non-progressing traversal must fail an assertion, not
 // exhaust memory or reach the mutation runner's timeout.
+if(getenv('COMPONENTA_COVERAGE_BRANCHES')==='1')echo "BRANCH PROFILE: recursive cursor probe\n";
 $probe=$it->withMode(Mode::Recursive)->getIterator();
+if(getenv('COMPONENTA_COVERAGE_BRANCHES')==='1')echo "BRANCH PROFILE: recursive cursor rewind\n";
 $probe->rewind();same(true,$probe->valid());same('a',$probe->current()->path->value);
+if(getenv('COMPONENTA_COVERAGE_BRANCHES')==='1')echo "BRANCH PROFILE: recursive cursor first next\n";
 $probe->next();same(true,$probe->valid());same('a/c',$probe->current()->path->value);
+if(getenv('COMPONENTA_COVERAGE_BRANCHES')==='1')echo "BRANCH PROFILE: recursive cursor second next\n";
 $probe->next();same(true,$probe->valid());same('b',$probe->current()->path->value);
 $probe->next();same(false,$probe->valid());unset($probe);
+if(getenv('COMPONENTA_COVERAGE_BRANCHES')==='1')echo "BRANCH PROFILE: direct cursor\n";
 same(['a','b'], paths($dir));
+if(getenv('COMPONENTA_COVERAGE_BRANCHES')==='1')echo "BRANCH PROFILE: recursive collection\n";
 $recursive = $it->withMode(Mode::Recursive);
 same(['a','a/c','b'], paths($recursive)); same(['a','b','a/c'], paths($recursive->withOrder(Order::BreadthFirst))); same(['a','b'], paths($recursive->withMaxDepth(1))); same([], paths($recursive->withMaxDepth(0))); same(['a','b'], paths($recursive->withMaxDepth(0)->withMode(Mode::NonRecursive))); same(Mode::NonRecursive, $it->mode);
 same(['a/c','b'], paths($recursive->files())); same(['a'], paths($recursive->directories())); same([], paths($recursive->files()->directories())); same(['a/c'], paths($recursive->files()->matching('c'))); same(['b'], paths($recursive->files()->prune(static fn(DirectoryInterface $d): bool => $d->name === 'a')));
