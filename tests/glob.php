@@ -23,6 +23,12 @@ function checkGlob(string $pattern, string $name, bool $expected): void
     }
 }
 
+// Check the smallest nonempty wildcard match first. A reversed star
+// admission condition rejects it immediately, rather than hanging on a
+// later literal pattern and leaving the mutation result inconclusive.
+checkGlob('*','x',true);
+checkGlob('*','é',true);
+
 // Only scale repetitive stress patterns during opcode instrumentation.
 // Exact public pattern-length boundary tests remain in tests/run.php.
 $branchProfile = getenv('COMPONENTA_COVERAGE_BRANCHES') === '1';
