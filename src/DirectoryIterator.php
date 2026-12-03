@@ -100,9 +100,13 @@ final class DirectoryIterator implements DirectoryIteratorInterface
         if ($this->limit === 0 || $depth === 0 || $this->selection === 0) return;
         $scanned = 0;
         $emitted = 0;
-        $candidates = $this->order === DirectoryTraversalOrder::DepthFirst
-            ? $this->depthFirst($this->path, 1, $depth, $scanned)
-            : $this->breadthFirst($depth, $scanned);
+        // No child can be descended into at depth one. Use the same
+        // admission cursor directly, without a stack or a queue.
+        $candidates = $depth === 1
+            ? $this->children($this->path, $scanned)
+            : ($this->order === DirectoryTraversalOrder::DepthFirst
+                ? $this->depthFirst($this->path, 1, $depth, $scanned)
+                : $this->breadthFirst($depth, $scanned));
         foreach ($candidates as $entry) {
             $kind = $entry instanceof DirectoryInterface ? self::DIRECTORIES : self::FILES;
             if (($this->selection & $kind) === 0) continue;

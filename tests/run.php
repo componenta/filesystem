@@ -144,8 +144,9 @@ $source = new Source(); $dir = new Dir($source, $root); $it = $dir->getIterator(
 // Check cursor progress with a bounded number of next() calls before any
 // full collection. A non-progressing traversal must fail an assertion, not
 // exhaust memory or reach the mutation runner's timeout.
-$probe=$it->getIterator();
+$probe=$it->withMode(Mode::Recursive)->getIterator();
 $probe->rewind();same(true,$probe->valid());same('a',$probe->current()->path->value);
+$probe->next();same(true,$probe->valid());same('a/c',$probe->current()->path->value);
 $probe->next();same(true,$probe->valid());same('b',$probe->current()->path->value);
 $probe->next();same(false,$probe->valid());unset($probe);
 same(['a','b'], paths($dir));
@@ -576,6 +577,39 @@ foreach([Order::DepthFirst,Order::BreadthFirst] as $order){
     });
     same($order===Order::DepthFirst?['a','a/c','a/c/g','a/f','b']:['a','b','a/c','a/f','a/c/g'],paths($replaced));
 }
+
+// Direct-child fast path: both order settings and both ways to request
+// a single level retain source admission, callback order and lazy cleanup.
+require __DIR__.'/Fixtures/PreviousDirectoryIterator.php';
+foreach([Order::DepthFirst,Order::BreadthFirst] as $order){
+    foreach([Mode::NonRecursive,Mode::Recursive] as $mode){
+        $run=static function(string $class,int $scenario)use($lifecycleSource,$root,$order,$mode):array{
+            $lifecycleSource->events=[];$observed=[];$keys=[];$callbacks=[];$failure=null;
+            $lifecycleSource->failure=$scenario===4?new RuntimeException('source failure'):null;
+            $lifecycleSource->failPath=$scenario===4?'':null;
+            $iterator=(new $class($lifecycleSource,$root))->withMode($mode)->withOrder($order)
+                ->withMaxDepth($mode===Mode::Recursive?1:0)
+                ->prune(static function(DirectoryInterface $entry)use(&$callbacks):bool{
+                    $callbacks[]=['unexpected prune',$entry->path->value];return false;
+                })->filter(static function(FilesystemEntryInterface $entry)use(&$callbacks,$scenario):bool{
+                    $callbacks[]=['filter',$entry->path->value];
+                    if($scenario===3&&$entry->path->value==='b')throw new RuntimeException('filter failure');
+                    return $scenario!==2||$entry->path->value==='b';
+                });
+            if($scenario===1)$iterator=$iterator->withLimit(1);
+            if($scenario===2)$iterator=$iterator->withScanLimit(1);
+            if($scenario===5)$iterator=$iterator->files()->directories();
+            try{
+                foreach($iterator as $key=>$entry){$keys[]=$key;$observed[]=$entry->path->value;if($scenario===6)break;}
+            }catch(Throwable $e){$failure=[$e::class,$e->getMessage()];}
+            return [$observed,$keys,$callbacks,$lifecycleSource->events,$failure];
+        };
+        for($scenario=0;$scenario<7;++$scenario){
+            same($run(\Componenta\Filesystem\PreviousDirectoryIterator::class,$scenario),$run(DirectoryIterator::class,$scenario));
+        }
+    }
+}
+$lifecycleSource->failure=null;$lifecycleSource->failPath=null;
 
 if ($checks < 60) throw new RuntimeException('Incomplete suite');
 printf("PASS core: %d checks\n", $checks);
