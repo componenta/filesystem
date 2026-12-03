@@ -322,7 +322,7 @@ try {
     foreach([false,true] as $negated){
         $pattern='['.($negated?'!':'').$classBody.']';
         $current=BasenameGlob::compile($pattern);
-        $previous=\Componenta\Filesystem\PreviousBasenameGlob::compile($pattern);
+        $previousScalarGlob=\Componenta\Filesystem\PreviousBasenameGlob::compile($pattern);
         foreach($probeScalars as $n){
             if($n<0||$n>0x10ffff||($n>=0xd800&&$n<=0xdfff))continue;
             $inside=false;
@@ -330,7 +330,7 @@ try {
                 if($n>=$lo&&$n<=$hi){$inside=true;break;}
             }
             $char=$scalar($n);$expected=$inside!==$negated;
-            if($current->matches($char)!==$expected||$previous->matches($char)!==$expected){
+            if($current->matches($char)!==$expected||$previousScalarGlob->matches($char)!==$expected){
                 throw new RuntimeException('Cross-plane range mismatch at U+'.dechex($n));
             }
             ++$scalarChecks;
