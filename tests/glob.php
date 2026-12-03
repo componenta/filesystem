@@ -176,6 +176,35 @@ try {
         }
     }
     printf("PASS previous matcher differential: %d cases\n",$differentialCount);
+    // Compile while the engine is healthy; a later limit change must not
+    // cause an exact literal match to bypass subject admission.
+    $literalPairs=[];
+    foreach (['','a','é','😀','[abc'] as $literal) {
+        $literalPairs[]=[$literal,\Componenta\Filesystem\PreviousBasenameGlob::compile($literal),BasenameGlob::compile($literal)];
+    }
+    $oldBacktrack=ini_get('pcre.backtrack_limit');
+    $oldRecursion=ini_get('pcre.recursion_limit');
+    try {
+        foreach (['0','1','2','10','100'] as $limit) {
+            if (ini_set('pcre.backtrack_limit',$limit)===false) continue;
+            foreach (['0','1','10','100'] as $recursion) {
+                if (ini_set('pcre.recursion_limit',$recursion)===false) continue;
+                foreach ($literalPairs as [$literal,$old,$new]) {
+                    foreach ([$literal,$literal.'x',"\xff"] as $name) {
+                        $results=[];
+                        foreach ([$old,$new] as $glob) {
+                            try { $results[]=['ok',$glob->matches($name)]; }
+                            catch (Throwable $failure) { $results[]=['error',$failure::class,$failure->getMessage()]; }
+                        }
+                        if ($results[0]!==$results[1]) throw new RuntimeException('Constrained PCRE literal mismatch: '.var_export([$limit,$recursion,$literal,$name,$results],true));
+                    }
+                }
+            }
+        }
+    } finally {
+        if ($oldBacktrack!==false) ini_set('pcre.backtrack_limit',$oldBacktrack);
+        if ($oldRecursion!==false) ini_set('pcre.recursion_limit',$oldRecursion);
+    }
 
     $suffix=str_repeat('a',$branchProfile?32:1024).'b';
     checkGlob('*'.$suffix,str_repeat('a',$stressLength-1).'b',true);

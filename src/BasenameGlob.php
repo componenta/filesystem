@@ -145,11 +145,11 @@ final readonly class BasenameGlob
     public function matches(string $name): bool
     {
         if ($this->literal !== null) {
-            // Equality with the validated pattern already proves UTF-8.
-            // Nonmatching names must still be validated, not silently rejected.
-            if ($name === $this->literal) return true;
+            // Keep the same empty Unicode regex admission even for an
+            // exact hit, so a constrained PCRE engine cannot turn a former
+            // validation failure into success. Avoid code-point allocation.
             if (preg_match('//u', $name) !== 1) throw new InvalidOperationException('Backend yielded an invalid UTF-8 basename.');
-            return false;
+            return $name === $this->literal;
         }
         $chars = preg_split('//u', $name, -1, PREG_SPLIT_NO_EMPTY);
         if ($chars === false) throw new InvalidOperationException('Backend yielded an invalid UTF-8 basename.');
