@@ -32,6 +32,11 @@ checkGlob('*','é',true);
 // A literal-bound fast path no longer exercises the generic star branch.
 // Use a question-mark suffix so a reversed wildcard test fails immediately.
 checkGlob('*?','xy',true);
+// Mixed-token suffix admission is independent of literal-run matching.
+checkGlob('*?x','éx',true);
+checkGlob('*?x','éy',false);
+checkGlob('*[a]x','ax',true);
+checkGlob('*[a]x','ay',false);
 
 // Only scale repetitive stress patterns during opcode instrumentation.
 // Exact public pattern-length boundary tests remain in tests/run.php.
