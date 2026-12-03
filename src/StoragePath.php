@@ -34,19 +34,29 @@ final class StoragePath implements \Stringable
         }
     }
 
+    // Byte grammar shared by the UTF-8 fast path and engine-error fallback.
+    private const string INVALID_SEGMENT = '(?:\A|/)\.{1,2}(?:/|\z)|[\\\\:\x00-\x1f\x7f]';
+
     public function __construct(string $value = '')
     {
-        if (strlen($value) > 4096 || preg_match('//u', $value) !== 1) {
+        if (strlen($value) > 4096) {
             throw new InvalidPathException('Path must be valid UTF-8 and at most 4096 bytes.');
         }
-        // Validate the complete relative path in native string operations
-        // instead of allocating an array and invoking a PHP validator for
-        // every existing segment. UTF-8 and length were checked above.
-        if ($value !== '' && (
-            str_starts_with($value, '/') || str_ends_with($value, '/')
-            || str_contains($value, '//')
-            || preg_match('~(?:\A|/)\.{1,2}(?:/|\z)|[\\\\:\x00-\x1f\x7f]~', $value) !== 0
-        )) {
+        // A Unicode-mode match validates the entire UTF-8 subject before
+        // evaluating this ASCII grammar. Keep the legacy checks on PCRE
+        // failure (including unusual configured engine limits) and for root.
+        $invalid = $value === '' ? false : preg_match('~\A/|/\z|//|' . self::INVALID_SEGMENT . '~u', $value);
+        if ($invalid === false) {
+            if (preg_match('//u', $value) !== 1) {
+                throw new InvalidPathException('Path must be valid UTF-8 and at most 4096 bytes.');
+            }
+            $invalid = $value !== '' && (
+                str_starts_with($value, '/') || str_ends_with($value, '/')
+                || str_contains($value, '//')
+                || preg_match('~' . self::INVALID_SEGMENT . '~', $value) !== 0
+            ) ? 1 : 0;
+        }
+        if ($invalid !== 0) {
             throw new InvalidPathException('Invalid storage path segment.');
         }
         $this->value = $value;
