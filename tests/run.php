@@ -353,6 +353,51 @@ foreach([FileReadMode::Lines,FileReadMode::Chunks] as $readMode){
     $cursor=$configured->getIterator();$cursor->rewind();same('x',$cursor->current());unset($cursor);
     same($before+1,$invalidSource->closed);
 }
+// Independent deterministic oracle for valid prefixes and failure precedence.
+// Test bounded/unbounded reads with backend-emitted nonstrings, zero bytes,
+// empty strings, exact limits and simultaneous part/aggregate violations.
+$oracleParts=['0',"\0", "x\n", 'abc', 'abcd', '', null, false, 0, []];
+mt_srand(621483);
+foreach ([FileReadMode::Lines,FileReadMode::Chunks] as $oracleMode) {
+    for ($case=0;$case<120;++$case) {
+        $partLimit=mt_rand(1,4);
+        $budget=[null,0,1,2,3,4,7][mt_rand(0,6)];
+        $parts=[];
+        for ($i=0,$n=mt_rand(0,5);$i<$n;++$i) $parts[]=$oracleParts[mt_rand(0,count($oracleParts)-1)];
+        $expected=[];$expectedFailure=null;$used=0;
+        foreach ($parts as $part) {
+            if (!is_string($part)||strlen($part)===0) {
+                $expectedFailure=InvalidOperationException::class;break;
+            }
+            if (strlen($part)>$partLimit) {
+                $expectedFailure=$oracleMode===FileReadMode::Lines
+                    ?\Componenta\Filesystem\Exception\SizeLimitExceededException::class
+                    :InvalidOperationException::class;
+                break;
+            }
+            if ($budget!==null&&$used+strlen($part)>$budget) {
+                $expectedFailure=\Componenta\Filesystem\Exception\SizeLimitExceededException::class;break;
+            }
+            $expected[]=$part;$used+=strlen($part);
+        }
+        $invalidSource->parts=$parts;
+        $cursor=(new FileIterator($invalidSource))->withMode($oracleMode)
+            ->withChunkSize($partLimit)->withMaxLineBytes($partLimit)
+            ->withMaxBytes($budget)->getIterator();
+        $closedBefore=$invalidSource->closed;
+        $actual=[];$actualFailure=null;
+        try {
+            foreach ($cursor as $key=>$part) {
+                same(count($actual),$key);
+                $actual[]=$part;
+            }
+        } catch (Throwable $failure) { $actualFailure=$failure::class; }
+        same($expected,$actual);same($expectedFailure,$actualFailure);
+        same($closedBefore+1,$invalidSource->closed);
+        same(false,$cursor->valid());
+    }
+}
+
 // Unequal limits distinguish mode selection from mere size checking.
 $asymmetric=(new FileIterator($invalidSource))->withChunkSize(2)->withMaxLineBytes(5)->withMaxBytes(5);
 $invalidSource->parts=["abcd\n"];
