@@ -26,6 +26,7 @@ return [
     ['glob-minimum-length','src/BasenameGlob.php','$length < $this->minimumLength','$length <= $this->minimumLength','tests/glob.php'],
     ['glob-anchored-suffix','src/BasenameGlob.php','$suffixToken === $suffixChar','false','tests/glob.php'],
     ['glob-suffix-final-star','src/BasenameGlob.php','if ($j === $this->lastStar) return true;','if ($j === $this->lastStar) return false;','tests/glob.php'],
+    ['glob-literal-validation','src/BasenameGlob.php',"if (preg_match('//u', \$name) !== 1) throw new InvalidOperationException('Backend yielded an invalid UTF-8 basename.');",'/* validation omitted */','tests/glob.php'],
     ['depth-first-cursor-advance','src/DirectoryIterator.php','if ($advance) $cursor->next();','if (!$advance) $cursor->next();','tests/run.php'],
     ['depth-first-parent-order','src/DirectoryIterator.php','$stack[$top][2] = true;','$cursor->next();','tests/run.php'],
     ['direct-child-parent-prefix','src/StoragePath.php','&& str_starts_with($this->value, $parent->value);',';','tests/run.php'],

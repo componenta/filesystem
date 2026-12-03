@@ -80,6 +80,8 @@ $cases = [
     ['[[:space:]]',"\r",true], ['[[:space:]]','x',false],
     ['[[:upper:]]','A',true], ['[[:upper:]]','a',false],
     ['[[:xdigit:]]','f',true], ['[[:xdigit:]]','g',false],
+    ['','',true], ['','a',false], ['é','é',true], ['é',"e\u{0301}",false],
+    ['😀','😀',true], ['[abc','[abc',true], ['[abc','abc',false],
     ['*','',true], ['*a','a',true], ['*a','',false],
     ['*?','é',true], ['*?','',false], ['a*é','aé',true],
     ['a*é','é',false], ['?*?','a',false], ['?*?','ab',true],
@@ -180,10 +182,12 @@ try {
     checkGlob('*'.$suffix,str_repeat('a',$stressLength),false);
     checkGlob('x*'.$suffix,'y'.str_repeat('a',$stressLength-2).'b',false);
 
-    try {
-        BasenameGlob::compile('*')->matches("\xff");
-        throw new RuntimeException('Invalid UTF-8 basename was accepted.');
-    } catch (\Componenta\Filesystem\Exception\InvalidOperationException) {}
+    foreach (['*','abc','é','[abc',''] as $validPattern) {
+        try {
+            BasenameGlob::compile($validPattern)->matches("\xff");
+            throw new RuntimeException('Invalid UTF-8 basename was accepted.');
+        } catch (\Componenta\Filesystem\Exception\InvalidOperationException) {}
+    }
     foreach (["\xff",'[z-a]','[[:unknown:]]','[[.a.]]','[[=a=]]','[[.a.','[[=a=',str_repeat('[',32).'[:unknown:]',']'.str_repeat('[',32).'[.a.'] as $invalid) {
         try {
             BasenameGlob::compile($invalid);

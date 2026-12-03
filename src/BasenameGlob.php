@@ -14,6 +14,7 @@ final readonly class BasenameGlob
         private array $tokens,
         private int $minimumLength,
         private int $lastStar,
+        private ?string $literal,
     ) {}
 
     public static function compile(string $pattern): self
@@ -40,7 +41,11 @@ final readonly class BasenameGlob
             }
         }
         $stars = array_keys($tokens, '*', true);
-        return new self($tokens, count($tokens) - count($stars), $stars === [] ? -1 : $stars[count($stars) - 1]);
+        // Every recognized character class reduces the token count; with
+        // no wildcard and no class, the original UTF-8 bytes are literal.
+        $literal = $stars === [] && count($tokens) === count($chars) && !str_contains($pattern, '?')
+            ? $pattern : null;
+        return new self($tokens, count($tokens) - count($stars), $stars === [] ? -1 : $stars[count($stars) - 1], $literal);
     }
 
     /**
@@ -139,6 +144,13 @@ final readonly class BasenameGlob
 
     public function matches(string $name): bool
     {
+        if ($this->literal !== null) {
+            // Equality with the validated pattern already proves UTF-8.
+            // Nonmatching names must still be validated, not silently rejected.
+            if ($name === $this->literal) return true;
+            if (preg_match('//u', $name) !== 1) throw new InvalidOperationException('Backend yielded an invalid UTF-8 basename.');
+            return false;
+        }
         $chars = preg_split('//u', $name, -1, PREG_SPLIT_NO_EMPTY);
         if ($chars === false) throw new InvalidOperationException('Backend yielded an invalid UTF-8 basename.');
         $length = count($chars);
