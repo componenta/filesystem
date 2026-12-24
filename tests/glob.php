@@ -81,6 +81,7 @@ $cases = [
     ['[][:digit:]','[]d',true],
     [str_repeat('[',$stressLength-1).'x',str_repeat('[',$stressLength-1).'y',false],
     ['[[:digit:]]','9',true], ['[[:digit:]]','９',false],
+    ['[ab][-a][[:digit:]]?','a-00',true], ['[ab][-a][[:digit:]]?','a-x0',false],
     ['[[:alpha:]_]','_',true], ['[[:alpha:]]','é',false],
     ['[[:alnum:]]','5',true], ['[[:alnum:]]','é',false],
     ['[[:blank:]]',"\t",true], ['[[:blank:]]','x',false],
@@ -132,7 +133,10 @@ try {
         $pattern='';$name='';
         for ($j=mt_rand(1,8);$j>0;--$j) $pattern.=$atoms[mt_rand(0,count($atoms)-1)];
         for ($j=mt_rand(0,12);$j>0;--$j) $name.=$alphabet[mt_rand(0,strlen($alphabet)-1)];
-        checkGlob($pattern,$name,fnmatch($pattern,$name,FNM_NOESCAPE));
+        // Windows fnmatch lacks POSIX named classes. The contract defines
+        // [:digit:] as exactly the ASCII range 0-9 on every platform.
+        $reference=str_replace('[[:digit:]]','[0-9]',$pattern);
+        checkGlob($pattern,$name,fnmatch($reference,$name,FNM_NOESCAPE));
     }
     // Independent DP oracle over generated logical tokens; unlike fnmatch,
     // this exercises Unicode with no dependence on the installed locales.
