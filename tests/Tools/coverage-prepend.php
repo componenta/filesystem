@@ -12,22 +12,23 @@ declare(strict_types=1);
     }
     $branchMode = getenv('COMPONENTA_COVERAGE_BRANCHES') === '1';
     $scope = getenv('COMPONENTA_COVERAGE_FILTER');
-    if ($scope !== false && (!$branchMode || !str_starts_with($scope,$root.'/src/') || realpath($scope)!==$scope || !is_file($scope))) {
+    $src = $root . DIRECTORY_SEPARATOR . 'src' . DIRECTORY_SEPARATOR;
+    if ($scope !== false && (!$branchMode || !str_starts_with($scope,$src) || realpath($scope)!==$scope || !is_file($scope))) {
         throw new RuntimeException('Invalid diagnostic coverage file.');
     }
-    xdebug_set_filter(XDEBUG_FILTER_CODE_COVERAGE, XDEBUG_PATH_INCLUDE, [$scope===false?$root.'/src/':$scope]);
+    xdebug_set_filter(XDEBUG_FILTER_CODE_COVERAGE, XDEBUG_PATH_INCLUDE, [$scope===false?$src:$scope]);
     xdebug_start_code_coverage(XDEBUG_CC_UNUSED | XDEBUG_CC_DEAD_CODE | ($branchMode ? XDEBUG_CC_BRANCH_CHECK : 0));
     if (!xdebug_code_coverage_started()) throw new RuntimeException('Xdebug coverage did not start.');
 
     $script = realpath($_SERVER['SCRIPT_FILENAME'] ?? '') ?: '';
     $run = getenv('COMPONENTA_COVERAGE_RUN') ?: '';
-    register_shutdown_function(static function () use ($root, $directory, $script, $run, $branchMode): void {
+    register_shutdown_function(static function () use ($root, $src, $directory, $script, $run, $branchMode): void {
         $raw = xdebug_get_code_coverage();
         $lines = [];
         $branches = [];
         foreach ($raw as $path => $data) {
-            if (!str_starts_with($path, $root.'/src/')) continue;
-            $relative = substr($path, strlen($root)+1);
+            if (!str_starts_with($path, $src)) continue;
+            $relative = str_replace(DIRECTORY_SEPARATOR,'/',substr($path, strlen($root)+1));
             if (!$branchMode) {
                 $lines[$relative] = $data;
                 continue;

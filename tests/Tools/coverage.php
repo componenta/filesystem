@@ -18,12 +18,13 @@ $composer=json_decode(file_get_contents($root.'/composer.json'),true,512,JSON_TH
 $scripts=(array)($composer['scripts']['test']??[]);
 if ($scripts===[]) throw new RuntimeException('No test scripts configured.');
 $commands=[];
+$testDirectory=$root.DIRECTORY_SEPARATOR.'tests'.DIRECTORY_SEPARATOR;
 foreach ($scripts as $script) {
     if (!is_string($script) || preg_match('~\A@php (tests/[a-zA-Z0-9_./-]+\.php)\z~D',$script,$m)!==1) {
         throw new RuntimeException('Unsupported test command: '.var_export($script,true));
     }
     $path=realpath($root.'/'.$m[1]);
-    if ($path===false || !str_starts_with($path,$root.'/tests/') || !is_file($path)) {
+    if ($path===false || !str_starts_with($path,$testDirectory) || !is_file($path)) {
         throw new RuntimeException('Invalid test script path.');
     }
     $commands[]=$path;
@@ -74,7 +75,7 @@ try {
         foreach ($records as $record) $observations[]=$record;
         // Useful for choosing the first suites to exercise a mutant. It is
         // advisory, never a proof that a different suite cannot execute it.
-        $suite=substr($script,strlen($root)+1);
+        $suite=str_replace(DIRECTORY_SEPARATOR,'/',substr($script,strlen($root)+1));
         $suiteLines[$suite]=[];
         foreach ($records as $record) {
             foreach ($record['lines'] as $file=>$lines) {
@@ -86,7 +87,9 @@ try {
     }
     $files=[];
     foreach(new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root.'/src',FilesystemIterator::SKIP_DOTS)) as $file) {
-        if ($file->isFile()&&$file->getExtension()==='php') $files[]=substr($file->getPathname(),strlen($root)+1);
+        if ($file->isFile()&&$file->getExtension()==='php') {
+            $files[]=str_replace(DIRECTORY_SEPARATOR,'/',substr($file->getRealPath(),strlen($root)+1));
+        }
     }
     sort($files,SORT_STRING);
     $report=CoverageReport::build($files,$inventories[0]['lines'],array_column($observations,'lines'));

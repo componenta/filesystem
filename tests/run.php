@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use Componenta\Filesystem\{DirectoryEntrySourceInterface, DirectoryInterface, DirectoryIterator, DirectoryIteratorInterface, DirectoryTraversalMode as Mode, DirectoryTraversalOrder as Order, FileInterface, FileIterator, FileReadMode, FileReadSourceInterface, FilesystemEntryInterface, StoragePath};
-use Componenta\Filesystem\Exception\{InvalidOperationException, InvalidPathException, TraversalLimitExceededException};
+use Componenta\Filesystem\Exception\{DirectoryNotEmptyException, EntryNotFoundException, EntryTypeMismatchException, FilesystemExceptionInterface, InvalidOperationException, InvalidPathException, TraversalLimitExceededException};
 use Psr\Http\Message\StreamInterface;
 
 error_reporting(E_ALL);
@@ -25,6 +25,20 @@ function fails(string $type, callable $call): void {
     }
     throw new RuntimeException('Expected '.$type);
 }
+
+// Backends may report different failures through the shared exception contract.
+foreach ([DirectoryNotEmptyException::class, EntryNotFoundException::class, EntryTypeMismatchException::class] as $type) {
+    $cause = new RuntimeException('Backend failure');
+    $failure = new $type('Requested operation failed', previous: $cause);
+    try {
+        throw $failure;
+    } catch (FilesystemExceptionInterface $caught) {
+        same($type, $caught::class);
+        same($cause, $caught->getPrevious());
+        same('Requested operation failed', $caught->getMessage());
+    }
+}
+
 /** Collect identical values in both modes; avoid an Xdebug-only C-level aggregate crash. */
 function collectValues(iterable $entries): array {
     if (getenv('COMPONENTA_COVERAGE_BRANCHES') !== '1') return iterator_to_array($entries, false);
