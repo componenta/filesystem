@@ -1,6 +1,6 @@
 # Componenta Filesystem
 
-Framework-independent object-oriented storage contracts for PHP 8.4+. This is a development package, not a published release.
+Framework-independent object-oriented storage contracts for PHP 8.4+. Releases are published on [GitHub](https://github.com/componenta/filesystem/releases).
 
 The core depends only on PHP and PSR-7 stream contracts. Storage adapters implement optional capabilities explicitly. File and directory handles reference paths; constructing a handle does not perform I/O or create a resource. Their `getIterator()` methods return specialized, covariant `IteratorAggregate` contracts.
 
