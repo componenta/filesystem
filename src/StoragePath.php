@@ -6,6 +6,12 @@ namespace Componenta\Filesystem;
 
 use Componenta\Filesystem\Exception\InvalidPathException;
 
+use function implode;
+use function preg_match;
+use function str_contains;
+use function str_starts_with;
+use function substr;
+
 /** A relative, portable storage address. Empty string denotes the root. */
 final class StoragePath implements \Stringable
 {

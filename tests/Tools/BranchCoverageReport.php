@@ -17,13 +17,31 @@ final class BranchCoverageReport
             foreach($map as $file=>$functions){
                 if(!array_key_exists($file,$graphs))throw new \RuntimeException('Unexpected branch file: '.$file);
                 foreach($functions as $name=>$branches){
+                    // CLI workers can emit different opcode offsets for the same
+                    // blocks. Only align complete graphs, in instruction order.
+                    // The source ranges and every successor must still agree.
+                    $known=$graphs[$file][$name]??[];
+                    $offsets=[];
+                    if(count($known)===count($branches) && array_keys($known)!==array_keys($branches)){
+                        ksort($branches,SORT_NUMERIC);
+                        ksort($known,SORT_NUMERIC);
+                        $offsets=array_combine(array_keys($branches),array_keys($known));
+                    }
                     foreach($branches as $op=>$branch){
                         $out=$branch['out'];
                         if(!is_array($out)||!is_array($branch['out_hit'])||array_keys($out)!==array_keys($branch['out_hit'])){
                             throw new \RuntimeException('Invalid Xdebug successors.');
                         }
-                        $shape=[$branch['op_start'],$branch['op_end'],$branch['line_start'],$branch['line_end'],$out];
                         if($op!==$branch['op_start'])throw new \RuntimeException('Invalid Xdebug block key.');
+                        if($offsets!==[]){
+                            $op=$offsets[$op];
+                            foreach($out as $edge=>$target){
+                                if(isset($offsets[$target]))$out[$edge]=$offsets[$target];
+                                elseif(isset($known[$target]))throw new \RuntimeException('Inconsistent Xdebug successor: '.$file.' '.$name.' '.$target);
+                            }
+                        }
+                        // The length of a block in opcodes is not a control-flow property.
+                        $shape=[$branch['line_start'],$branch['line_end'],$out];
                         if(isset($graphs[$file][$name][$op])){
                             $existing=&$graphs[$file][$name][$op];
                             if($existing['shape']!==$shape)throw new \RuntimeException('Inconsistent Xdebug branch graph: '.$file.' '.$name.' '.$op);
@@ -50,7 +68,7 @@ final class BranchCoverageReport
             $result=['blocks'=>$zero,'decisionEdges'=>$zero,'uncovered'=>[]];
             foreach($functions as $name=>$branches){
                 foreach($branches as $op=>$branch){
-                    [$start,$end,$first,$last,$out]=$branch['shape'];
+                    [$first,,$out]=$branch['shape'];
                     ++$result['blocks']['total'];
                     $result['blocks']['covered']+=(int)$branch['hit'];
                     // Single unconditional successors are not decisions.

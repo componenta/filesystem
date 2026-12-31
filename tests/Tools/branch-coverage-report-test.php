@@ -19,4 +19,27 @@ if($report['decisionEdges']!==['covered'=>2,'total'=>2])throw new RuntimeExcepti
 $bad=$two;$bad['src/a.php']['f'][0]['out']=[2,6];
 try{BranchCoverageReport::build(['src/a.php'],$inventory,[$bad]);throw new LogicException('Expected graph mismatch');}
 catch(RuntimeException $e){if(!str_starts_with($e->getMessage(),'Inconsistent Xdebug'))throw $e;}
-printf("PASS branch coverage aggregation: inventory, edge union, graph mismatch\n");
+
+// Different workers can compile the same control flow with different opcode offsets.
+$shifted=['src/a.php'=>['f'=>[
+    0=>$branch(1,[3,7],[0,1]),
+    3=>$branch(0,[7],[0],3),
+    7=>$branch(1,[],[],7),
+]]];
+$shifted['src/a.php']['f'][0]['op_end']=2;
+$report=BranchCoverageReport::build(['src/a.php'],$inventory,[$one,$shifted]);
+if($report['blocks']!==['covered'=>3,'total'=>3]||$report['decisionEdges']!==['covered'=>2,'total'=>2])throw new RuntimeException('Shifted blocks were counted twice.');
+$longer=$inventory;
+$longer['src/a.php']['f'][5]['op_end']=9;
+$longer['src/a.php']['f'][5]['hit']=1;
+if(BranchCoverageReport::build(['src/a.php'],$inventory,[$longer])!==$report)throw new RuntimeException('A longer final block changed the graph.');
+foreach (['lines','target','exit','missing'] as $difference) {
+    $changed=$shifted;
+    if ($difference==='lines') $changed['src/a.php']['f'][3]['line_start']=4;
+    if ($difference==='target') $changed['src/a.php']['f'][0]['out']=[7,3];
+    if ($difference==='exit') $changed['src/a.php']['f'][3]['out']=[2147483645];
+    if ($difference==='missing') $changed['src/a.php']['f'][3]['out']=[5];
+    try { BranchCoverageReport::build(['src/a.php'],$inventory,[$changed]); throw new LogicException('Expected mismatch in '.$difference); }
+    catch(RuntimeException $e){if(!str_starts_with($e->getMessage(),'Inconsistent Xdebug'))throw $e;}
+}
+printf("PASS branch coverage aggregation: inventory, edge union, opcode offsets, graph mismatch\n");

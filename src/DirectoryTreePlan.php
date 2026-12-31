@@ -6,6 +6,8 @@ namespace Componenta\Filesystem;
 
 use Componenta\Filesystem\Exception\{InvalidOperationException, TraversalLimitExceededException};
 
+use function substr;
+
 /** Shared adapter utility. A bounded parent-before-child plan of rebased logical entries. */
 final class DirectoryTreePlan
 {

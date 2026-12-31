@@ -7,6 +7,8 @@ namespace Componenta\Filesystem;
 use Componenta\Filesystem\Exception\InvalidOperationException;
 use Componenta\Filesystem\Exception\TraversalLimitExceededException;
 
+use function str_contains;
+
 /**
  * @template-covariant T of FilesystemEntryInterface
  * @implements DirectoryIteratorInterface<T>

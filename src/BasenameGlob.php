@@ -6,6 +6,13 @@ namespace Componenta\Filesystem;
 
 use Componenta\Filesystem\Exception\InvalidOperationException;
 
+use function in_array;
+use function preg_match;
+use function str_contains;
+use function str_starts_with;
+use function strpos;
+use function substr;
+
 /** @internal Locale-independent, case-sensitive basename glob over UTF-8 code points. */
 final readonly class BasenameGlob
 {

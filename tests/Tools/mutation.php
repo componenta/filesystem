@@ -57,7 +57,14 @@ try {
             $baselines[$script]=true;
         }
         $original=file_get_contents($path);
-        if($original===false||substr_count($original,$before)!==1)throw new RuntimeException('Mutation anchor is not unique: '.$id);
+        if($original===false)throw new RuntimeException('Cannot read mutation target: '.$id);
+        // Match multiline manifest entries to the checkout without rewriting
+        // any bytes outside the selected fragment.
+        if(str_contains($original,"\r\n") && !str_contains(str_replace("\r\n",'',$original),"\n")){
+            $before=str_replace("\n","\r\n",str_replace("\r\n","\n",$before));
+            $after=str_replace("\n","\r\n",str_replace("\r\n","\n",$after));
+        }
+        if(substr_count($original,$before)!==1)throw new RuntimeException('Mutation anchor is not unique: '.$id);
         $changed=str_replace($before,$after,$original);
         try{
             if(file_put_contents($path,$changed)!==strlen($changed))throw new RuntimeException('Cannot write mutant.');
